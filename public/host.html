@@ -79,6 +79,13 @@
   @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
   @media (max-width:900px){body{overflow:auto}.app{grid-template-columns:1fr;height:auto}header{grid-column:1}}
 
+
+  .quickset{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+  .quickset .lbl{color:var(--mut);font-size:15px}
+  .quickset .big{font-size:26px;font-weight:800;min-width:44px;text-align:center;color:var(--acc2)}
+  .quickset input{width:70px;text-align:center;font-size:18px;padding:6px}
+  .quickset .sep{width:1px;height:30px;background:var(--line);margin:0 6px}
+  .quickset .rb{width:40px;height:40px;padding:0;font-size:22px;font-weight:700}
   /* ===== Christmas theme ===== */
   .snow{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden}
   .snow span{position:absolute;top:-30px;color:#fff;opacity:.85;animation:snow linear infinite;text-shadow:0 0 6px #fff8}
@@ -117,6 +124,15 @@
           <button id="btnShow">👁 แสดงคะแนน</button>
           <button id="btnReset">🔄 เริ่มใหม่ทั้งหมด</button>
         </div>
+        <div class="quickset adm">
+          <span class="lbl">👥 จำนวนคน</span>
+          <button class="rb" id="qMinus">−</button><span class="big" id="qCount">10</span><button class="rb" id="qPlus">+</button>
+          <span class="sep"></span>
+          <span class="lbl">⏱ ตั้งเวลา</span>
+          <input id="qMin" type="number" min="0" max="999" inputmode="numeric"> <span class="lbl">นาที</span>
+          <input id="qSec" type="number" min="0" max="59" inputmode="numeric"> <span class="lbl">วินาที</span>
+          <button class="pri" id="qSet">✓ ตั้งเวลา</button>
+        </div>
       </div>
     </div>
     <div class="grid" id="grid"></div>
@@ -149,7 +165,7 @@
       <button data-t="60">1 นาที</button><button data-t="180">3 นาที</button><button data-t="300">5 นาที</button>
       <button data-t="600">10 นาที</button><button data-t="900">15 นาที</button><button data-t="0">ไม่จับเวลา</button>
     </div>
-    <div class="note" style="text-align:left;margin-top:6px">* เปลี่ยนเวลาได้ตอนที่ยังไม่ได้เปิดโหวต หรือกดพักเวลาไว้</div>
+    <div class="note" style="text-align:left;margin-top:6px">* ถ้ากำลังโหวตอยู่ เวลาจะเริ่มนับใหม่ตามที่ตั้ง</div>
     <div class="actions"><button id="mCancel">ยกเลิก</button><button class="pri" id="mSave">บันทึก</button></div>
   </div>
 </div>
@@ -222,6 +238,7 @@ function render() {
   $('#btnStop').disabled = !(S.status === 'open' || S.status === 'paused');
   $('#btnShow').textContent = S.showResults ? '🙈 ซ่อนคะแนน' : '👁 แสดงคะแนน';
   tickClock();
+  renderQuick();
 
   const show = S.showResults && S.counts;
   const max = show ? Math.max(1, ...S.counts) : 1;
@@ -278,6 +295,33 @@ $('#btnMinus').onclick = () => socket.emit('addTime', -30);
 $('#btnShow').onclick = () => socket.emit('showResults', !S.showResults);
 $('#btnReset').onclick = () => { if (confirm('ล้างคะแนนทั้งหมดและเริ่มใหม่ใช่ไหม?')) socket.emit('resetAll'); };
 
+
+// ----- ตั้งค่าด่วนบนจอหลัก -----
+function changeCount(d) {
+  const n = S.names.length + d;
+  if (n < 1 || n > 50) return;
+  if (d < 0 && S.counts && S.counts[n] > 0 && !confirm(`หมายเลข ${n + 1} มี ${S.counts[n]} เสียงแล้ว ถ้าลบ คะแนนนี้จะหายไป ลบไหม?`)) return;
+  const names = S.names.slice(0, n);
+  while (names.length < n) names.push('');
+  socket.emit('setup', { names });
+}
+$('#qMinus').onclick = () => changeCount(-1);
+$('#qPlus').onclick = () => changeCount(1);
+$('#qSet').onclick = () => {
+  const t = (Number($('#qMin').value) || 0) * 60 + (Number($('#qSec').value) || 0);
+  if (S.status === 'open' && !confirm(`ตั้งเวลาใหม่เป็น ${fmt(t)} และเริ่มนับใหม่ตอนนี้เลยไหม?`)) return;
+  socket.emit('setup', { duration: t });
+  $('#qMin').blur(); $('#qSec').blur();
+};
+['qMin', 'qSec'].forEach((id) => $('#' + id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#qSet').click(); }));
+function renderQuick() {
+  $('#qCount').textContent = S.names.length;
+  $('#qMinus').disabled = S.names.length <= 1; $('#qPlus').disabled = S.names.length >= 50;
+  if (document.activeElement !== $('#qMin') && document.activeElement !== $('#qSec')) {
+    $('#qMin').value = Math.floor(S.duration / 60); $('#qSec').value = S.duration % 60;
+  }
+}
+
 // ----- settings modal -----
 function buildNames(n, keep) {
   const old = keep || [...document.querySelectorAll('#fNames input')].map((e) => e.value);
@@ -290,8 +334,6 @@ $('#btnSetup').onclick = () => {
   $('#fCount').value = S.names.length;
   buildNames(S.names.length, S.names.map((n, i) => n === `คนที่ ${i + 1}` ? '' : n));
   $('#fMin').value = Math.floor(S.duration / 60); $('#fSec').value = S.duration % 60;
-  const lock = S.status === 'open';
-  $('#fMin').disabled = $('#fSec').disabled = lock;
   $('#modal').classList.remove('hidden');
 };
 $('#nMinus').onclick = () => setCount(+$('#fCount').value - 1);
@@ -302,7 +344,8 @@ $('#mCancel').onclick = () => $('#modal').classList.add('hidden');
 $('#mSave').onclick = () => {
   const names = [...document.querySelectorAll('#fNames input')].map((e) => e.value);
   const p = { title: $('#fTitle').value, names };
-  if (!$('#fMin').disabled) p.duration = (Number($('#fMin').value) || 0) * 60 + (Number($('#fSec').value) || 0);
+  const dur = (Number($('#fMin').value) || 0) * 60 + (Number($('#fSec').value) || 0);
+  if (dur !== S.duration) p.duration = dur;
   socket.emit('setup', p);
   $('#modal').classList.add('hidden');
 };

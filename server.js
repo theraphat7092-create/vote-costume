@@ -164,10 +164,11 @@ io.on('connection', (socket) => {
       r.names = Array.from({ length: n }, (_, i) => String(p.names[i] || '').trim().slice(0, 40) || `คนที่ ${i + 1}`);
       for (const [k, v] of r.votes) if (v >= n) r.votes.delete(k);
     }
-    if (p.duration !== undefined && r.status !== 'open') {
+    if (p.duration !== undefined) {
       r.duration = Math.max(0, Math.min(24 * 3600, Math.round(Number(p.duration) || 0)));
       r.remaining = r.duration;
-      if (r.status === 'paused') r.status = 'idle';
+      if (r.status === 'open') openVoting(r);          // กำลังโหวตอยู่: เริ่มนับเวลาใหม่ทันที
+      else if (r.status === 'paused') r.status = 'idle';
     }
   }));
   socket.on('start', admin((r) => {
