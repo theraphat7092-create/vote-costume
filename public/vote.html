@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#07170f">
+<title>โหวต</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#07170f;--card:#0f2a1f;--line:#24553f;--txt:#fff8ee;--mut:#b7d3c2;--acc:#d62839;--acc2:#ffd166;--ok:#3ddc84;--bad:#ff5a6e}
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  body{margin:0;min-height:100vh;background:radial-gradient(circle at 90% 0%,#5a0f1c 0,transparent 50%),radial-gradient(circle at 0% 100%,#0f4a2e 0,var(--bg) 65%);color:var(--txt);font-family:Prompt,system-ui,sans-serif}
+  .wrap{position:relative;z-index:2;max-width:520px;margin:0 auto;padding:16px 14px 40px}
+  h1{margin:4px 0 12px;font-size:24px;text-align:center;font-weight:800}
+  .top{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:14px;text-align:center}
+  .clock{font-size:52px;font-weight:800;font-variant-numeric:tabular-nums;line-height:1.1}
+  .clock.warn{color:var(--bad)}
+  .status{display:inline-block;margin-top:6px;padding:4px 12px;border-radius:999px;font-size:14px;font-weight:600}
+  .st-idle{background:#26433a;color:#d5eadf}.st-open{background:#124d38;color:#7df0c2}.st-paused{background:#5a4510;color:#ffd770}.st-closed{background:#5c1625;color:#ffb0bb}
+  .mine{margin:14px 0 4px;text-align:center;color:var(--mut);min-height:24px}
+  .mine b{color:var(--acc2);font-size:18px}
+  .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-top:8px}
+  .c{font:inherit;color:var(--txt);background:var(--card);border:2px solid var(--line);border-radius:16px;padding:14px 10px;text-align:center;cursor:pointer;position:relative;transition:transform .15s}
+  .c:active{transform:scale(.96)}
+  .c .n{font-size:38px;font-weight:800;color:var(--acc2);line-height:1}
+  .c .nm{font-size:15px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .c .v{font-size:13px;color:var(--mut);margin-top:4px}
+  .c.sel{border-color:var(--acc);background:#4a1019;box-shadow:0 0 0 3px #d6283955}
+  .c.sel::after{content:'✓ เลือกแล้ว';position:absolute;top:8px;right:8px;font-size:11px;background:var(--acc);color:#fff;padding:2px 7px;border-radius:999px}
+  .c:disabled{opacity:.55;cursor:default}
+  .c.sel:disabled{opacity:1}
+  .msg{text-align:center;color:var(--mut);padding:40px 16px;line-height:1.7}
+  .note{text-align:center;color:var(--mut);font-size:13px;margin-top:16px}
+  .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);max-width:92%;background:#123826;border:1px solid #2f6b50;padding:12px 18px;border-radius:14px;opacity:0;transition:.25s;pointer-events:none;text-align:center;z-index:9}
+  .toast.show{opacity:1;transform:translateX(-50%)}
+  .toast.err{border-color:var(--bad)}
+  .off{background:#4a1520;color:#ffb3bd;text-align:center;padding:8px;border-radius:10px;margin-bottom:10px;font-size:13px;display:none}
+
+  /* ===== Christmas theme ===== */
+  .snow{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+  .snow span{position:absolute;top:-30px;color:#fff;opacity:.85;animation:snow linear infinite;text-shadow:0 0 6px #fff8}
+  @keyframes snow{to{transform:translateY(110vh) translateX(40px) rotate(360deg)}}
+  .lights{position:fixed;top:0;left:0;right:0;height:22px;display:flex;justify-content:space-around;z-index:20;pointer-events:none}
+  .lights::before{content:'';position:absolute;top:6px;left:0;right:0;height:2px;background:#2b4a3a}
+  .lights i{width:11px;height:16px;border-radius:50%;margin-top:8px;animation:blink 1.6s infinite}
+  .lights i:nth-child(4n+1){background:#ff3b4e;box-shadow:0 0 12px #ff3b4e}
+  .lights i:nth-child(4n+2){background:#ffd166;box-shadow:0 0 12px #ffd166;animation-delay:.4s}
+  .lights i:nth-child(4n+3){background:#3ddc84;box-shadow:0 0 12px #3ddc84;animation-delay:.8s}
+  .lights i:nth-child(4n){background:#5aa9ff;box-shadow:0 0 12px #5aa9ff;animation-delay:1.2s}
+  @keyframes blink{50%{opacity:.3;box-shadow:none}}
+  .candy{border-top:6px solid transparent!important;border-image:repeating-linear-gradient(45deg,#d62839 0 10px,#fff 10px 20px) 6 0 0 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="off" id="off">กำลังเชื่อมต่อ…</div>
+  <div style="text-align:center;font-size:34px;margin-top:18px">🎄🎅🎁</div><h1 id="title">โหวต</h1>
+  <div id="body">
+    <div class="msg">กำลังโหลด…</div>
+  </div>
+</div>
+<div class="toast" id="toast"></div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+const fmt = (s) => { s = Math.max(0, Math.ceil(s)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : String(m).padStart(2,'0')) + ':' + String(x).padStart(2,'0'); };
+let tt; function toast(m, err){ const t = $('#toast'); t.textContent = m; t.classList.toggle('err', !!err); t.classList.add('show'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('show'), 2500); }
+
+const room = (location.pathname.split('/')[2] || '').toUpperCase();
+let clientId = store.get('voterId');
+if (!clientId) { clientId = Date.now().toString(36) + Math.random().toString(36).slice(2, 12); store.set('voterId', clientId); }
+
+const socket = io();
+let S = null, offset = 0, myVote = null, noRoom = false, sending = false;
+socket.on('connect', () => { $('#off').style.display = 'none'; socket.emit('voterJoin', { room, clientId }); });
+socket.on('disconnect', () => { $('#off').style.display = 'block'; });
+socket.on('noroom', () => { noRoom = true; $('#body').innerHTML = '<div class="msg">ยังไม่พบห้องโหวตนี้<br>รอให้ผู้จัดเปิดจอใหญ่ก่อน แล้วลองรีเฟรชหน้านี้อีกครั้ง</div>';
+  setTimeout(() => socket.emit('voterJoin', { room, clientId }), 4000); });
+socket.on('myVote', (v) => { myVote = v; if (S) render(); });
+socket.on('state', (s) => { noRoom = false; S = s; offset = s.serverNow - Date.now(); render(); });
+
+const remaining = () => S.status === 'open' && S.endsAt ? Math.max(0, (S.endsAt - (Date.now() + offset)) / 1000) : S.remaining;
+const STATUS = { idle: ['รอผู้จัดเปิดโหวต', 'st-idle'], open: ['เปิดโหวตอยู่ — แตะเพื่อเลือก', 'st-open'], paused: ['พักเวลาชั่วคราว', 'st-paused'], closed: ['ปิดโหวตแล้ว', 'st-closed'] };
+
+function render() {
+  $('#title').textContent = S.title; document.title = S.title;
+  const [txt, cls] = STATUS[S.status];
+  const open = S.status === 'open';
+  const showRes = S.counts && S.showResults;
+  $('#body').innerHTML = `
+    <div class="top"><div class="clock" id="clock"></div><span class="status ${cls}">${txt}</span></div>
+    <div class="mine">${myVote !== null && myVote < S.names.length ? `คุณโหวต <b>หมายเลข ${myVote + 1}</b>${S.names[myVote] !== 'คนที่ ' + (myVote + 1) ? ' · ' + esc(S.names[myVote]) : ''}` : open ? 'ยังไม่ได้โหวต' : ''}</div>
+    <div class="grid">${S.names.map((n, i) => `
+      <button class="c candy ${myVote === i ? 'sel' : ''}" data-i="${i}" ${open ? '' : 'disabled'}>
+        <div class="n">${i + 1}</div>
+        <div class="nm">${n === 'คนที่ ' + (i + 1) ? 'คนที่ ' + (i + 1) : esc(n)}</div>
+        ${showRes ? `<div class="v">${S.counts[i]} เสียง</div>` : ''}
+      </button>`).join('')}</div>
+    <div class="note">คนละ 1 เสียง · ${open ? 'เปลี่ยนใจได้ แตะคนอื่นได้จนกว่าจะหมดเวลา' : S.status === 'closed' ? 'Merry Christmas 🎄 ขอบคุณที่ร่วมโหวต ดูผลได้ที่จอใหญ่' : 'เมื่อผู้จัดเปิดโหวต ปุ่มจะกดได้'}</div>`;
+  tick();
+}
+
+function tick() {
+  if (!S) return;
+  const el = $('#clock'); if (!el) return;
+  const noTimer = S.duration === 0 && S.status !== 'closed';
+  const r = remaining();
+  el.textContent = noTimer ? (S.status === 'open' ? 'โหวตได้เลย' : '--:--') : fmt(r);
+  el.classList.toggle('warn', S.status === 'open' && !noTimer && r <= 10);
+}
+setInterval(tick, 250);
+
+$('#body').addEventListener('click', (e) => {
+  const b = e.target.closest('button.c'); if (!b || b.disabled || sending) return;
+  const i = +b.dataset.i; if (i === myVote) return;
+  sending = true;
+  socket.emit('vote', i, (r) => {
+    sending = false;
+    if (r && r.ok) { myVote = r.index; if (navigator.vibrate) navigator.vibrate(40); toast('โหวตหมายเลข ' + (r.index + 1) + ' แล้ว ✓'); render(); }
+    else toast((r && r.error) || 'โหวตไม่สำเร็จ', true);
+  });
+});
+
+(() => { const s = document.createElement('div'); s.className = 'snow';
+  for (let i = 0; i < 45; i++) { const f = document.createElement('span'); f.textContent = ['❄','❅','•','❆'][i % 4];
+    f.style.left = Math.random() * 100 + 'vw'; f.style.fontSize = 8 + Math.random() * 18 + 'px';
+    f.style.animationDuration = 7 + Math.random() * 10 + 's'; f.style.animationDelay = -Math.random() * 15 + 's'; s.appendChild(f); }
+  document.body.prepend(s);
+  const l = document.createElement('div'); l.className = 'lights'; l.innerHTML = '<i></i>'.repeat(Math.max(12, Math.round(innerWidth / 55)));
+  document.body.prepend(l); })();
+</script>
+</body>
+</html>

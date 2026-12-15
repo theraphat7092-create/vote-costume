@@ -1,0 +1,319 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>จอใหญ่ · ระบบโหวต</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--bg:#07170f;--card:#0f2a1f;--line:#24553f;--txt:#fff8ee;--mut:#b7d3c2;--acc:#d62839;--acc2:#ffd166;--ok:#3ddc84;--bad:#ff5a6e}
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:radial-gradient(circle at 85% 0%,#5a0f1c 0,transparent 45%),radial-gradient(circle at 10% 100%,#0f4a2e 0,var(--bg) 60%);color:var(--txt);font-family:Prompt,system-ui,sans-serif}
+  body{overflow:hidden}
+  .app{display:grid;grid-template-columns:1fr 340px;grid-template-rows:auto 1fr;gap:18px;height:100vh;padding:18px 22px}
+  header{grid-column:1/3;margin-top:14px;display:flex;align-items:center;gap:16px}
+  header h1{margin:0;font-size:clamp(24px,2.6vw,42px);font-weight:800;flex:1;background:linear-gradient(90deg,#fff,#ffd166);-webkit-background-clip:text;background-clip:text;color:transparent}
+  .pill{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 16px;color:var(--mut);white-space:nowrap}
+  .pill b{color:var(--txt);font-size:18px}
+  .main,.side,header{position:relative;z-index:2}
+  .main{display:flex;flex-direction:column;gap:16px;min-height:0}
+  .timerbox{display:flex;align-items:center;gap:22px;background:var(--card);border:1px solid var(--line);border-radius:20px;padding:14px 22px}
+  .clock{font-size:clamp(54px,7vw,110px);font-weight:800;font-variant-numeric:tabular-nums;line-height:1;letter-spacing:2px;min-width:3.6em}
+  .clock.warn{color:var(--bad);animation:pulse 1s infinite}
+  @keyframes pulse{50%{opacity:.45}}
+  .status{font-size:20px;font-weight:600;padding:6px 14px;border-radius:10px;display:inline-block}
+  .st-idle{background:#26433a;color:#d5eadf}.st-open{background:#124d38;color:#7df0c2}.st-paused{background:#5a4510;color:#ffd770}.st-closed{background:#5c1625;color:#ffb0bb}
+  .ctrl{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  button{font:inherit;color:var(--txt);background:#173f2e;border:1px solid #2f6b50;border-radius:12px;padding:9px 14px;cursor:pointer}
+  button:hover{background:#1f5039}
+  button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+  button.pri:hover{filter:brightness(1.1)}
+  button:disabled{opacity:.35;cursor:default;filter:none}
+  .grid{flex:1;min-height:0;display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));align-content:start;overflow:auto;padding-bottom:6px}
+  .cand{position:relative;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;overflow:hidden;transition:transform .3s}
+  .cand .num{font-size:40px;font-weight:800;line-height:1;color:var(--acc2)}
+  .cand .nm{font-size:16px;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cand .cnt{font-size:28px;font-weight:700;margin-top:8px}
+  .cand .cnt small{font-size:14px;color:var(--mut);font-weight:400;margin-left:6px}
+  .cand .bar{height:8px;background:#163a2b;border-radius:6px;margin-top:8px;overflow:hidden}
+  .cand .bar i{display:block;height:100%;background:repeating-linear-gradient(45deg,#d62839 0 8px,#ff6b78 8px 16px);width:0;transition:width .6s}
+  .cand.lead{border-color:var(--acc2);box-shadow:0 0 0 2px #ffd16666,0 10px 30px #ffd16633}
+  .cand.lead::after{content:'⭐';position:absolute;right:12px;top:10px;font-size:26px}
+  .side{display:flex;flex-direction:column;gap:14px;min-height:0}
+  .qrcard{background:#fff;color:#14281e;border:6px solid #d62839;box-shadow:0 0 0 4px #ffd166,0 10px 40px #0008;position:relative;border-radius:20px;padding:16px;text-align:center}
+  .qrcard .qr svg{width:100%;height:auto;display:block}
+  .qrcard h2{margin:8px 0 2px;font-size:22px}
+  .qrcard .url{font-size:12px;color:#5b7a6a;word-break:break-all}
+  .code{display:inline-block;margin-top:6px;background:#ffe9ec;border-radius:8px;padding:2px 12px;font-weight:700;letter-spacing:3px}
+  .note{color:var(--mut);font-size:13px;text-align:center}
+  /* modal */
+  .modal{position:fixed;inset:0;background:rgba(3,12,8,.85);display:flex;align-items:center;justify-content:center;z-index:40}
+  .panel{background:#0d2519;border:1px solid var(--line);border-radius:20px;padding:22px;width:min(640px,94vw);max-height:90vh;overflow:auto}
+  .panel h3{margin:0 0 14px;font-size:22px}
+  label{display:block;color:var(--mut);font-size:14px;margin:12px 0 6px}
+  input{font:inherit;color:var(--txt);background:#061710;border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%;outline:none}
+  input:focus{border-color:var(--acc)}
+  .row2{display:flex;gap:10px;align-items:center}
+  .row2 input{width:90px;text-align:center}
+  .names{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
+  .names div{display:flex;align-items:center;gap:6px}
+  .names span{width:28px;color:var(--acc2);font-weight:700;text-align:right}
+  .quick{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+  .quick button{padding:5px 10px;font-size:13px}
+  .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+  .hidden{display:none!important}
+  /* winner */
+  .win{position:fixed;inset:0;z-index:30;background:radial-gradient(circle at 50% 25%,#7a1022,#06140d 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+  .win h2{margin:0;font-size:clamp(28px,3vw,46px);color:var(--mut);font-weight:600}
+  .podium{display:flex;align-items:flex-end;gap:18px}
+  .pod{background:var(--card);border:1px solid var(--line);border-radius:18px 18px 0 0;width:min(22vw,260px);padding:18px 10px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+  .pod .medal{font-size:56px}
+  .pod .n{font-size:clamp(40px,4.5vw,80px);font-weight:800;color:var(--acc2);line-height:1}
+  .pod .nm{font-size:clamp(16px,1.6vw,26px);margin-top:6px}
+  .pod .v{color:var(--mut);margin-top:6px;font-size:18px}
+  .pod.p1{height:52vh;border-color:var(--acc2);box-shadow:0 0 60px #ffd16655}
+  .pod.p2{height:40vh}.pod.p3{height:32vh}
+  .win .close{position:absolute;top:18px;right:18px}
+  .confetti{position:fixed;top:-20px;width:10px;height:16px;z-index:31;animation:fall linear forwards;pointer-events:none}
+  @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
+  @media (max-width:900px){body{overflow:auto}.app{grid-template-columns:1fr;height:auto}header{grid-column:1}}
+
+  /* ===== Christmas theme ===== */
+  .snow{position:fixed;inset:0;pointer-events:none;z-index:1;overflow:hidden}
+  .snow span{position:absolute;top:-30px;color:#fff;opacity:.85;animation:snow linear infinite;text-shadow:0 0 6px #fff8}
+  @keyframes snow{to{transform:translateY(110vh) translateX(40px) rotate(360deg)}}
+  .lights{position:fixed;top:0;left:0;right:0;height:22px;display:flex;justify-content:space-around;z-index:20;pointer-events:none}
+  .lights::before{content:'';position:absolute;top:6px;left:0;right:0;height:2px;background:#2b4a3a}
+  .lights i{width:11px;height:16px;border-radius:50%;margin-top:8px;animation:blink 1.6s infinite}
+  .lights i:nth-child(4n+1){background:#ff3b4e;box-shadow:0 0 12px #ff3b4e}
+  .lights i:nth-child(4n+2){background:#ffd166;box-shadow:0 0 12px #ffd166;animation-delay:.4s}
+  .lights i:nth-child(4n+3){background:#3ddc84;box-shadow:0 0 12px #3ddc84;animation-delay:.8s}
+  .lights i:nth-child(4n){background:#5aa9ff;box-shadow:0 0 12px #5aa9ff;animation-delay:1.2s}
+  @keyframes blink{50%{opacity:.3;box-shadow:none}}
+  .candy{border-top:6px solid transparent!important;border-image:repeating-linear-gradient(45deg,#d62839 0 10px,#fff 10px 20px) 6 0 0 0}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <span style="font-size:44px">🎄</span><h1 id="title">โหวตผู้แต่งกายยอดเยี่ยม</h1>
+    <span class="pill">🗳️ โหวตแล้ว <b id="total">0</b></span>
+    <span class="pill">📱 ออนไลน์ <b id="online">0</b></span>
+    <button class="adm" id="btnSetup">⚙ ตั้งค่า</button>
+  </header>
+
+  <section class="main">
+    <div class="timerbox">
+      <div class="clock" id="clock">03:00</div>
+      <div style="flex:1">
+        <span class="status st-idle" id="status">รอเริ่มโหวต</span>
+        <div class="ctrl adm">
+          <button class="pri" id="btnStart">▶ เริ่มโหวต</button>
+          <button id="btnPause">⏸ พักเวลา</button>
+          <button id="btnStop">⏹ ปิดโหวต</button>
+          <button id="btnMinus">−30 วิ</button>
+          <button id="btnPlus">+30 วิ</button>
+          <button id="btnShow">👁 แสดงคะแนน</button>
+          <button id="btnReset">🔄 เริ่มใหม่ทั้งหมด</button>
+        </div>
+      </div>
+    </div>
+    <div class="grid" id="grid"></div>
+  </section>
+
+  <aside class="side">
+    <div class="qrcard">
+      <div class="qr" id="qr"></div>
+      <h2>🎅 สแกนเพื่อโหวต 🎁</h2>
+      <div class="code" id="code"></div>
+      <div class="url" id="url"></div>
+    </div>
+    <div class="note" id="note">คนละ 1 เสียง · เปลี่ยนใจได้จนกว่าจะหมดเวลา</div>
+  </aside>
+</div>
+
+<!-- settings -->
+<div class="modal hidden" id="modal">
+  <div class="panel">
+    <h3>⚙ ตั้งค่าการโหวต</h3>
+    <label>หัวข้อการโหวต</label>
+    <input id="fTitle" maxlength="80">
+    <label>จำนวนผู้เข้าประกวด (1–50 คน)</label>
+    <div class="row2"><button id="nMinus">−</button><input id="fCount" type="number" min="1" max="50"><button id="nPlus">+</button></div>
+    <label>ชื่อผู้เข้าประกวด (เว้นว่างไว้ได้ จะใช้ “คนที่ 1, 2, 3…”)</label>
+    <div class="names" id="fNames"></div>
+    <label>เวลาโหวต</label>
+    <div class="row2"><input id="fMin" type="number" min="0" max="999"> นาที <input id="fSec" type="number" min="0" max="59"> วินาที</div>
+    <div class="quick">
+      <button data-t="60">1 นาที</button><button data-t="180">3 นาที</button><button data-t="300">5 นาที</button>
+      <button data-t="600">10 นาที</button><button data-t="900">15 นาที</button><button data-t="0">ไม่จับเวลา</button>
+    </div>
+    <div class="note" style="text-align:left;margin-top:6px">* เปลี่ยนเวลาได้ตอนที่ยังไม่ได้เปิดโหวต หรือกดพักเวลาไว้</div>
+    <div class="actions"><button id="mCancel">ยกเลิก</button><button class="pri" id="mSave">บันทึก</button></div>
+  </div>
+</div>
+
+<!-- winner -->
+<div class="win hidden" id="win">
+  <button class="close" id="winClose">✕ ปิด</button>
+  <div style="font-size:60px">🎄🏆🎄</div><h2 id="winTitle">ผลการโหวต</h2>
+  <div class="podium" id="podium"></div>
+  <div style="color:var(--mut)" id="winTotal"></div>
+</div>
+
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = { get(k){ try { return localStorage.getItem(k); } catch { return null; } }, set(k,v){ try { localStorage.setItem(k,v); } catch {} } };
+const rnd = (n, a) => Array.from({length:n}, () => a[Math.floor(Math.random()*a.length)]).join('');
+const fmt = (s) => { s = Math.max(0, Math.ceil(s)); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : String(m).padStart(2,'0')) + ':' + String(x).padStart(2,'0'); };
+
+// ----- room & admin key -----
+let room = new URLSearchParams(location.search).get('room') || store.get('voteRoom') || rnd(4, 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789');
+room = room.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 8);
+store.set('voteRoom', room);
+let key = store.get('voteKey'); if (!key) { key = rnd(24, 'abcdefghijklmnopqrstuvwxyz0123456789'); store.set('voteKey', key); }
+history.replaceState(null, '', '/host?room=' + room);
+$('#code').textContent = 'ห้อง ' + room;
+
+fetch('/api/qr?room=' + room).then((r) => r.json()).then(({ url, svg }) => { $('#qr').innerHTML = svg; $('#url').textContent = url.replace(/^https?:\/\//, ''); });
+
+const socket = io();
+let S = null, offset = 0, isAdmin = false, prevStatus = null, winDismissed = false;
+socket.on('connect', () => socket.emit('hostJoin', { room, adminKey: key }));
+socket.on('admin', (a) => { isAdmin = a; document.querySelectorAll('.adm').forEach((e) => e.classList.toggle('hidden', !a)); });
+socket.on('state', (s) => {
+  S = s; offset = s.serverNow - Date.now();
+  if (prevStatus && prevStatus !== 'closed' && s.status === 'closed') winDismissed = false;
+  if (s.status !== 'closed') winDismissed = false;
+  prevStatus = s.status;
+  render();
+});
+
+function remaining() {
+  if (!S) return 0;
+  if (S.status === 'open' && S.endsAt) return Math.max(0, (S.endsAt - (Date.now() + offset)) / 1000);
+  return S.remaining;
+}
+
+const STATUS = { idle: ['รอเริ่มโหวต', 'st-idle'], open: ['🟢 เปิดโหวตอยู่', 'st-open'], paused: ['⏸ พักเวลา', 'st-paused'], closed: ['🔒 ปิดโหวตแล้ว', 'st-closed'] };
+
+function tickClock() {
+  if (!S) return;
+  const noTimer = S.duration === 0 && S.status !== 'closed';
+  const r = remaining();
+  $('#clock').textContent = noTimer ? (S.status === 'open' ? 'โหวตได้' : '--:--') : fmt(r);
+  $('#clock').classList.toggle('warn', S.status === 'open' && !noTimer && r <= 10);
+}
+setInterval(tickClock, 200);
+
+function render() {
+  $('#title').textContent = S.title; document.title = S.title + ' · จอใหญ่';
+  $('#total').textContent = S.totalVotes;
+  $('#online').textContent = S.online;
+  const [txt, cls] = STATUS[S.status];
+  $('#status').textContent = txt; $('#status').className = 'status ' + cls;
+  $('#btnStart').textContent = S.status === 'paused' ? '▶ โหวตต่อ' : S.status === 'closed' ? '▶ เปิดโหวตอีกรอบ' : '▶ เริ่มโหวต';
+  $('#btnStart').disabled = S.status === 'open';
+  $('#btnPause').disabled = S.status !== 'open' || S.duration === 0;
+  $('#btnStop').disabled = !(S.status === 'open' || S.status === 'paused');
+  $('#btnShow').textContent = S.showResults ? '🙈 ซ่อนคะแนน' : '👁 แสดงคะแนน';
+  tickClock();
+
+  const show = S.showResults && S.counts;
+  const max = show ? Math.max(1, ...S.counts) : 1;
+  const top = show ? Math.max(...S.counts) : 0;
+  $('#grid').innerHTML = S.names.map((n, i) => {
+    const c = show ? S.counts[i] : 0;
+    const pct = S.totalVotes ? Math.round(c / S.totalVotes * 100) : 0;
+    const lead = show && top > 0 && c === top;
+    const showName = n !== `คนที่ ${i + 1}`;
+    return `<div class="cand candy ${lead ? 'lead' : ''}"><div class="num">${i + 1}</div>
+      <div class="nm">${showName ? esc(n) : 'คนที่ ' + (i + 1)}</div>
+      ${show ? `<div class="cnt">${c}<small>เสียง · ${pct}%</small></div><div class="bar"><i style="width:${c / max * 100}%"></i></div>`
+             : `<div class="cnt" style="color:var(--mut)">?</div>`}</div>`;
+  }).join('');
+
+  // winner screen
+  const wantWin = S.status === 'closed' && S.showResults && S.totalVotes > 0 && !winDismissed;
+  if (wantWin && $('#win').classList.contains('hidden')) { $('#win').classList.remove('hidden'); showWinner(); confetti(); }
+  if (!wantWin) $('#win').classList.add('hidden');
+  else showWinner();
+}
+
+function showWinner() {
+  const ranked = S.names.map((n, i) => ({ i, n, c: S.counts[i] })).sort((a, b) => b.c - a.c);
+  // จัดอันดับแบบมีคะแนนเท่ากัน
+  let rank = 0, prev = null;
+  ranked.forEach((r, k) => { if (r.c !== prev) { rank = k + 1; prev = r.c; } r.rank = rank; });
+  const top = ranked.filter((r) => r.c > 0).slice(0, 3);
+  const order = top.length === 3 ? [top[1], top[0], top[2]] : top.length === 2 ? [top[1], top[0]] : top;
+  const medal = { 1: '🥇', 2: '🥈', 3: '🥉' };
+  $('#winTitle').textContent = 'ผล' + S.title.replace(/^โหวต/, '');
+  $('#podium').innerHTML = order.map((r) => `<div class="pod p${Math.min(r.rank, 3)}"><div class="medal">${medal[r.rank] || ''}</div>
+     <div class="n">${r.i + 1}</div><div class="nm">${esc(r.n)}</div><div class="v">${r.c} เสียง</div></div>`).join('');
+  $('#winTotal').textContent = `ผู้โหวตทั้งหมด ${S.totalVotes} คน` + (ranked.filter((r) => r.rank === 1).length > 1 ? ' · มีคะแนนเท่ากัน!' : '');
+}
+$('#winClose').onclick = () => { winDismissed = true; $('#win').classList.add('hidden'); };
+
+function confetti() {
+  const colors = ['#d62839', '#ffd166', '#3ddc84', '#ffffff', '#1f8a4c'];
+  for (let i = 0; i < 120; i++) {
+    const d = document.createElement('div'); d.className = 'confetti';
+    d.style.left = Math.random() * 100 + 'vw'; d.style.background = colors[i % colors.length];
+    d.style.animationDuration = 2.5 + Math.random() * 2.5 + 's'; d.style.animationDelay = Math.random() * 1.2 + 's';
+    document.body.appendChild(d); setTimeout(() => d.remove(), 6000);
+  }
+}
+
+// ----- controls -----
+$('#btnStart').onclick = () => socket.emit('start');
+$('#btnPause').onclick = () => socket.emit('pause');
+$('#btnStop').onclick = () => { if (confirm('ปิดโหวตตอนนี้เลยใช่ไหม?')) socket.emit('stop'); };
+$('#btnPlus').onclick = () => socket.emit('addTime', 30);
+$('#btnMinus').onclick = () => socket.emit('addTime', -30);
+$('#btnShow').onclick = () => socket.emit('showResults', !S.showResults);
+$('#btnReset').onclick = () => { if (confirm('ล้างคะแนนทั้งหมดและเริ่มใหม่ใช่ไหม?')) socket.emit('resetAll'); };
+
+// ----- settings modal -----
+function buildNames(n, keep) {
+  const old = keep || [...document.querySelectorAll('#fNames input')].map((e) => e.value);
+  $('#fNames').innerHTML = Array.from({ length: n }, (_, i) =>
+    `<div><span>${i + 1}</span><input maxlength="40" placeholder="คนที่ ${i + 1}" value="${esc(old[i] || '')}"></div>`).join('');
+}
+function setCount(n) { n = Math.max(1, Math.min(50, Number(n) || 1)); $('#fCount').value = n; buildNames(n); }
+$('#btnSetup').onclick = () => {
+  $('#fTitle').value = S.title;
+  $('#fCount').value = S.names.length;
+  buildNames(S.names.length, S.names.map((n, i) => n === `คนที่ ${i + 1}` ? '' : n));
+  $('#fMin').value = Math.floor(S.duration / 60); $('#fSec').value = S.duration % 60;
+  const lock = S.status === 'open';
+  $('#fMin').disabled = $('#fSec').disabled = lock;
+  $('#modal').classList.remove('hidden');
+};
+$('#nMinus').onclick = () => setCount(+$('#fCount').value - 1);
+$('#nPlus').onclick = () => setCount(+$('#fCount').value + 1);
+$('#fCount').onchange = () => setCount($('#fCount').value);
+document.querySelectorAll('.quick button').forEach((b) => b.onclick = () => { const t = +b.dataset.t; $('#fMin').value = Math.floor(t / 60); $('#fSec').value = t % 60; });
+$('#mCancel').onclick = () => $('#modal').classList.add('hidden');
+$('#mSave').onclick = () => {
+  const names = [...document.querySelectorAll('#fNames input')].map((e) => e.value);
+  const p = { title: $('#fTitle').value, names };
+  if (!$('#fMin').disabled) p.duration = (Number($('#fMin').value) || 0) * 60 + (Number($('#fSec').value) || 0);
+  socket.emit('setup', p);
+  $('#modal').classList.add('hidden');
+};
+
+(() => { const s = document.createElement('div'); s.className = 'snow';
+  for (let i = 0; i < 45; i++) { const f = document.createElement('span'); f.textContent = ['❄','❅','•','❆'][i % 4];
+    f.style.left = Math.random() * 100 + 'vw'; f.style.fontSize = 8 + Math.random() * 18 + 'px';
+    f.style.animationDuration = 7 + Math.random() * 10 + 's'; f.style.animationDelay = -Math.random() * 15 + 's'; s.appendChild(f); }
+  document.body.prepend(s);
+  const l = document.createElement('div'); l.className = 'lights'; l.innerHTML = '<i></i>'.repeat(Math.max(12, Math.round(innerWidth / 55)));
+  document.body.prepend(l); })();
+</script>
+</body>
+</html>

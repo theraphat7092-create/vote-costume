@@ -1,0 +1,13 @@
+{
+  "name": "vote-costume",
+  "version": "1.0.0",
+  "description": "โหวตผู้แต่งกายยอดเยี่ยม สแกน QR โหวต พร้อมนาฬิกาจับเวลา",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": {
+    "express": "^4.21.2",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.1"
+  }
+}
