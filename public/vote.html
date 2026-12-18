@@ -39,6 +39,17 @@
   .idbox input:focus{border-color:var(--acc2)}
   .sidmsg{font-size:13px;color:var(--mut);margin-top:6px;text-align:center;min-height:18px}
   .sidmsg.ok{color:#7df0c2}.sidmsg.bad{color:#ffb0bb}
+  .roles{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0 4px}
+  .roles button{font:inherit;color:var(--txt);background:var(--card);border:2px solid var(--acc2);border-radius:16px;padding:16px 8px;cursor:pointer}
+  .roles button b{display:block;font-size:40px;line-height:1.2}
+  .roles button span{font-size:18px;font-weight:700}
+  .roleq{text-align:center;color:var(--acc2);font-weight:600;margin-top:14px}
+  .asrole{display:flex;justify-content:space-between;align-items:center;color:var(--mut);font-size:14px;margin:12px 2px 0}
+  .asrole button{background:none;border:0;color:#9fd8bd;text-decoration:underline;font:inherit;font-size:14px;cursor:pointer}
+  .tlist{display:grid;gap:8px;max-height:46vh;overflow:auto}
+  .tlist button{font:inherit;font-size:16px;text-align:left;color:var(--txt);background:#061710;border:1px solid var(--line);border-radius:12px;padding:11px 14px;cursor:pointer}
+  .tlist button.on{border-color:var(--acc2);background:#3a2e08;box-shadow:0 0 0 2px #ffd16655}
+  .tlist button.on::after{content:' ✓';color:var(--acc2);font-weight:700}
   .other{display:block;margin:8px auto 0;background:none;border:0;color:#9fd8bd;text-decoration:underline;font:inherit;font-size:13px;cursor:pointer}
   .msg{text-align:center;color:var(--mut);padding:40px 16px;line-height:1.7}
   .note{text-align:center;color:var(--mut);font-size:13px;margin-top:16px}
@@ -68,11 +79,13 @@
   <div style="text-align:center;font-size:34px;margin-top:18px">🎄🎅🎁</div><h1 id="title">โหวต</h1>
   <div id="body">
     <div id="topArea"></div>
+    <div id="roleBox"></div>
     <div id="idbox" class="idbox" style="display:none">
       <label for="sid">🎓 รหัสนิสิต</label>
       <input id="sid" inputmode="numeric" pattern="[0-9]*" maxlength="12" placeholder="เช่น 68040197" autocomplete="off">
       <div id="sidMsg" class="sidmsg">กรอกรหัสนิสิตก่อน แล้วแตะหมายเลขที่ต้องการโหวต</div>
     </div>
+    <div id="tbox" class="idbox" style="display:none"></div>
     <div id="rest"><div class="msg">กำลังโหลด…</div></div>
   </div>
 </div>
@@ -116,9 +129,11 @@ async function fingerprint() {
 
 const socket = io();
 let S = null, offset = 0, myVote = null, noRoom = false, sending = false;
-const SKEY = 'sid:' + room;
-let votedSid = store.get(SKEY) || '';
-const join = async () => socket.emit('voterJoin', { room, clientId, sid: votedSid, fp: await fingerprint() });
+const WKEY = 'who:' + room;
+let votedWho = null; try { votedWho = JSON.parse(store.get(WKEY) || 'null'); } catch {}
+let role = '', teacherSel = '';
+const join = async () => socket.emit('voterJoin', { room, clientId,
+  sid: votedWho && votedWho.t === 's' ? votedWho.sid : '', teacher: votedWho && votedWho.t === 't' ? votedWho.name : '', fp: await fingerprint() });
 socket.on('connect', () => { $('#off').style.display = 'none'; join(); });
 socket.on('disconnect', () => { $('#off').style.display = 'block'; });
 socket.on('noroom', () => { noRoom = true; $('#rest').innerHTML = '<div class="msg">ยังไม่พบห้องโหวตนี้<br>รอให้ผู้จัดเปิดจอใหญ่ก่อน แล้วลองรีเฟรชหน้านี้อีกครั้ง</div>';
@@ -132,49 +147,43 @@ const STATUS = { idle: ['รอผู้จัดเปิดโหวต', 'st-
 function render() {
   $('#title').textContent = S.title; document.title = S.title;
   const voted = myVote !== null && myVote < S.names.length;
+  const hasT = S.requireId && S.teachers && S.teachers.length > 0;
+  if (S.requireId && !hasT && role !== 's') role = 's';
+  if (role === 't' && teacherSel && !S.teachers.includes(teacherSel)) teacherSel = '';
+  const needWho = S.requireId && !voted && S.status !== 'closed';
   let [txt, cls] = STATUS[S.status];
   if (voted && S.status === 'open') txt = 'เปิดโหวตอยู่';
-  else if (S.status === 'open' && S.requireId) txt = 'เปิดโหวตอยู่ — กรอกรหัสแล้วแตะเลือก';
-  const open = S.status === 'open' && !voted;
+  else if (S.status === 'open' && S.requireId) txt = 'เปิดโหวตอยู่';
+  const open = S.status === 'open' && !voted && (!S.requireId || !!role);
   const showRes = S.counts && S.showResults;
-  const who = S.requireId && votedSid ? 'รหัส ' + esc(votedSid) : 'เครื่องนี้';
+  const who = votedWho && S.requireId ? (votedWho.t === 't' ? 'อาจารย์ ' + esc(votedWho.name) : 'รหัส ' + esc(votedWho.sid)) : 'เครื่องนี้';
   $('#topArea').innerHTML = `
     <div class="top"><div class="clock" id="clock"></div><span class="status ${cls}">${txt}</span></div>
     <div class="mine">${voted ? `<div class="done">✅ ${who} โหวตแล้ว<br><b>หมายเลข ${myVote + 1}</b>${S.names[myVote] !== 'คนที่ ' + (myVote + 1) ? ' · ' + esc(S.names[myVote]) : ''}</div>
-      ${S.requireId && S.status === 'open' ? '<button class="other" id="other">ใช้เครื่องนี้โหวตให้รหัสอื่น (เพื่อนไม่มีมือถือ)</button>' : ''}` : (open && !S.requireId) ? 'ยังไม่ได้โหวต · แตะหมายเลขที่ชอบ' : ''}</div>`;
-  $('#idbox').style.display = S.requireId && !voted && S.status !== 'closed' ? '' : 'none';
-  $('#rest').innerHTML = `
+      ${S.requireId && S.status === 'open' ? '<button class="other" data-act="other">ใช้เครื่องนี้โหวตให้คนอื่น (กรณีไม่มีมือถือ)</button>' : ''}` : (open && !S.requireId) ? 'ยังไม่ได้โหวต · แตะหมายเลขที่ชอบ' : ''}</div>`;
+
+  // เลือกว่าเป็นนิสิตหรืออาจารย์
+  $('#roleBox').innerHTML = !needWho || !hasT ? '' : !role
+    ? `<div class="roleq">คุณเป็นใคร?</div><div class="roles">
+         <button data-role="s"><b>🎓</b><span>นิสิต</span></button>
+         <button data-role="t"><b>👩‍🏫</b><span>อาจารย์</span></button></div>`
+    : `<div class="asrole"><span>โหวตในฐานะ <b style="color:var(--txt)">${role === 's' ? '🎓 นิสิต' : '👩‍🏫 อาจารย์'}</b></span><button data-act="role">เปลี่ยน</button></div>`;
+  $('#idbox').style.display = needWho && role === 's' ? '' : 'none';
+  $('#tbox').style.display = needWho && role === 't' ? '' : 'none';
+  if (needWho && role === 't') $('#tbox').innerHTML = `<label>👩‍🏫 เลือกชื่อของท่าน</label><div class="tlist">${S.teachers.map((n) =>
+      `<button data-t="${esc(n)}" class="${n === teacherSel ? 'on' : ''}">${esc(n)}</button>`).join('')}</div>
+      <div class="sidmsg ${teacherSel ? 'ok' : ''}">${teacherSel ? '✅ แตะหมายเลขที่ต้องการโหวตด้านล่าง' : 'แตะชื่อของท่าน แล้วแตะหมายเลขที่ต้องการโหวต'}</div>`;
+
+  $('#rest').innerHTML = (needWho && hasT && !role) ? '' : `
     <div class="grid">${S.names.map((n, i) => `
       <button class="c candy ${myVote === i ? 'sel' : ''}" data-i="${i}" ${open ? '' : 'disabled'}>
         <div class="n">${i + 1}</div>
         <div class="nm">${n === 'คนที่ ' + (i + 1) ? 'คนที่ ' + (i + 1) : esc(n)}</div>
         ${showRes ? `<div class="v">${S.counts[i]} เสียง</div>` : ''}
       </button>`).join('')}</div>
-    <div class="note">${S.requireId ? '1 รหัสนิสิต โหวตได้ 1 ครั้ง' : '1 เครื่อง โหวตได้ 1 ครั้ง'} · ${voted ? 'ขอบคุณที่ร่วมโหวต 🎄 รอดูผลที่จอใหญ่' : open ? 'โหวตแล้วเปลี่ยนไม่ได้ เลือกให้ดีนะ' : S.status === 'closed' ? 'Merry Christmas 🎄 ขอบคุณที่ร่วมโหวต ดูผลได้ที่จอใหญ่' : 'เมื่อผู้จัดเปิดโหวต ปุ่มจะกดได้'}</div>`;
+    <div class="note">${S.requireId ? '1 คน โหวตได้ 1 ครั้ง' : '1 เครื่อง โหวตได้ 1 ครั้ง'} · ${voted ? 'ขอบคุณที่ร่วมโหวต 🎄 รอดูผลที่จอใหญ่' : open ? 'โหวตแล้วเปลี่ยนไม่ได้ เลือกให้ดีนะ' : S.status === 'closed' ? 'Merry Christmas 🎄 ขอบคุณที่ร่วมโหวต ดูผลได้ที่จอใหญ่' : 'เมื่อผู้จัดเปิดโหวต ปุ่มจะกดได้'}</div>`;
   tick();
 }
-
-// ----- ช่องรหัสนิสิต -----
-let sidTimer, sidOk = false;
-function setSidMsg(t, c) { const m = $('#sidMsg'); m.textContent = t; m.className = 'sidmsg ' + (c || ''); }
-$('#sid').addEventListener('input', () => {
-  const el = $('#sid'); el.value = el.value.replace(/\D/g, '').slice(0, 12);
-  sidOk = false; clearTimeout(sidTimer);
-  const v = el.value;
-  if (!v) return setSidMsg('กรอกรหัสนิสิตก่อน แล้วแตะหมายเลขที่ต้องการโหวต');
-  if (v.length < 6) return setSidMsg('กำลังกรอก…');
-  setSidMsg('กำลังตรวจสอบ…');
-  sidTimer = setTimeout(() => socket.emit('checkId', v, (r) => {
-    if ($('#sid').value !== v) return;
-    if (r && r.ok) { sidOk = true; setSidMsg('✅ รหัสนี้โหวตได้ — แตะหมายเลขที่ต้องการด้านล่าง', 'ok'); }
-    else setSidMsg('❌ ' + ((r && r.error) || 'ตรวจสอบไม่ได้'), 'bad');
-  }), 450);
-});
-$('#topArea').addEventListener('click', (e) => {
-  if (e.target.id !== 'other') return;
-  myVote = null; votedSid = ''; store.set(SKEY, ''); $('#sid').value = ''; sidOk = false;
-  setSidMsg('กรอกรหัสนิสิตของเพื่อน แล้วแตะหมายเลขที่ต้องการโหวต'); render(); $('#sid').focus();
-});
 
 function tick() {
   if (!S) return;
@@ -186,25 +195,63 @@ function tick() {
 }
 setInterval(tick, 250);
 
-$('#rest').addEventListener('click', (e) => {
+// ----- ช่องรหัสนิสิต -----
+let sidTimer;
+function setSidMsg(t, c) { const m = $('#sidMsg'); m.textContent = t; m.className = 'sidmsg ' + (c || ''); }
+$('#sid').addEventListener('input', () => {
+  const el = $('#sid'); el.value = el.value.replace(/\D/g, '').slice(0, 12);
+  clearTimeout(sidTimer);
+  const v = el.value;
+  if (!v) return setSidMsg('กรอกรหัสนิสิตก่อน แล้วแตะหมายเลขที่ต้องการโหวต');
+  if (v.length < 6) return setSidMsg('กำลังกรอก…');
+  setSidMsg('กำลังตรวจสอบ…');
+  sidTimer = setTimeout(() => socket.emit('checkId', v, (r) => {
+    if ($('#sid').value !== v) return;
+    if (r && r.ok) setSidMsg('✅ รหัสนี้โหวตได้ — แตะหมายเลขที่ต้องการด้านล่าง', 'ok');
+    else setSidMsg('❌ ' + ((r && r.error) || 'ตรวจสอบไม่ได้'), 'bad');
+  }), 450);
+});
+
+// ----- ปุ่มต่างๆ -----
+$('#body').addEventListener('click', (e) => {
+  const rb = e.target.closest('[data-role]');
+  if (rb) { role = rb.dataset.role; teacherSel = ''; render(); if (role === 's') $('#sid').focus(); return; }
+  const tb = e.target.closest('[data-t]');
+  if (tb) { teacherSel = tb.dataset.t; render(); return; }
+  const act = e.target.closest('[data-act]');
+  if (act && act.dataset.act === 'role') { role = ''; teacherSel = ''; render(); return; }
+  if (act && act.dataset.act === 'other') {
+    myVote = null; votedWho = null; store.set(WKEY, ''); role = ''; teacherSel = ''; $('#sid').value = '';
+    setSidMsg('กรอกรหัสนิสิตก่อน แล้วแตะหมายเลขที่ต้องการโหวต'); render(); return;
+  }
   const b = e.target.closest('button.c'); if (!b || b.disabled || sending) return;
   const i = +b.dataset.i; if (myVote !== null) return;
-  const sid = $('#sid').value;
-  if (S.requireId && !/^\d{6,12}$/.test(sid)) { toast('กรอกรหัสนิสิตก่อนนะ', true); $('#sid').focus(); return; }
+  const payload = { index: i };
+  let whoTxt = '';
+  if (S.requireId && role === 't') {
+    if (!teacherSel) { toast('แตะเลือกชื่อของท่านก่อนนะคะ', true); return; }
+    payload.teacher = teacherSel; whoTxt = 'อาจารย์ ' + teacherSel + '\n';
+  } else if (S.requireId) {
+    const sid = $('#sid').value;
+    if (!/^\d{6,12}$/.test(sid)) { toast('กรอกรหัสนิสิตก่อนนะ', true); $('#sid').focus(); return; }
+    payload.sid = sid; whoTxt = 'รหัสนิสิต ' + sid + '\n';
+  }
   const nm = S.names[i] !== 'คนที่ ' + (i + 1) ? ' (' + S.names[i] + ')' : '';
-  if (!confirm((S.requireId ? 'รหัสนิสิต ' + sid + '\n' : '') + 'ยืนยันโหวตหมายเลข ' + (i + 1) + nm + ' ?\n\nโหวตได้ครั้งเดียว เปลี่ยนไม่ได้')) return;
+  if (!confirm(whoTxt + 'ยืนยันโหวตหมายเลข ' + (i + 1) + nm + ' ?\n\nโหวตได้ครั้งเดียว เปลี่ยนไม่ได้')) return;
   sending = true;
-  socket.emit('vote', { index: i, sid }, (r) => {
+  socket.emit('vote', payload, (r) => {
     sending = false;
     if (r && r.ok) {
       myVote = r.index;
-      if (r.sid) { votedSid = r.sid; store.set(SKEY, r.sid); $('#sid').value = ''; }
+      if (r.teacher) votedWho = { t: 't', name: r.teacher };
+      else if (r.sid) { votedWho = { t: 's', sid: r.sid }; $('#sid').value = ''; }
+      store.set(WKEY, votedWho ? JSON.stringify(votedWho) : '');
       if (navigator.vibrate) navigator.vibrate(40);
       toast('โหวตหมายเลข ' + (r.index + 1) + ' แล้ว ✓'); render();
     } else {
       if (r && Number.isInteger(r.index)) { myVote = r.index; render(); }
       toast((r && r.error) || 'โหวตไม่สำเร็จ', true);
-      if (S.requireId) setSidMsg('❌ ' + ((r && r.error) || 'โหวตไม่สำเร็จ'), 'bad');
+      if (S.requireId && role === 's') setSidMsg('❌ ' + ((r && r.error) || 'โหวตไม่สำเร็จ'), 'bad');
     }
   });
 });

@@ -49,7 +49,7 @@
   .note{color:var(--mut);font-size:13px;text-align:center}
   /* modal */
   .modal{position:fixed;inset:0;background:rgba(3,12,8,.85);display:flex;align-items:center;justify-content:center;z-index:40}
-  .panel{background:#0d2519;border:1px solid var(--line);border-radius:20px;padding:22px;width:min(640px,94vw);max-height:90vh;overflow:auto}
+  .panel{background:#0d2519;border:1px solid var(--line);border-radius:20px;padding:22px;width:min(760px,94vw);max-height:90vh;overflow:auto}
   .panel h3{margin:0 0 14px;font-size:22px}
   label{display:block;color:var(--mut);font-size:14px;margin:12px 0 6px}
   input{font:inherit;color:var(--txt);background:#061710;border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%;outline:none}
@@ -60,6 +60,24 @@
   .chk input{width:20px;height:20px;flex:none}
   textarea{font:inherit;color:var(--txt);background:#061710;border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%;outline:none;resize:vertical;letter-spacing:1px}
   textarea:focus{border-color:var(--acc)}
+  .tabs{display:flex;gap:6px;margin-bottom:14px;border-bottom:1px solid var(--line);padding-bottom:10px}
+  .tabs button{background:transparent;border-color:transparent;color:var(--mut);font-size:16px}
+  .tabs button.on{background:#173f2e;border-color:#2f6b50;color:var(--txt);font-weight:600}
+  .tag{font-size:11px;background:#5c1625;color:#ffb0bb;border-radius:999px;padding:1px 7px;margin-left:4px;vertical-align:middle}
+  .sum{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .sum div{background:#061710;border:1px solid var(--line);border-radius:12px;padding:10px 14px}
+  .sum b{font-size:26px;color:var(--acc2)}
+  .lbar{display:flex;gap:8px;align-items:center;margin:12px 0 4px;flex-wrap:wrap}
+  .lbar input{flex:1;min-width:180px}
+  .seg{display:flex;gap:4px}.seg button{padding:7px 10px;font-size:14px}.seg button.on{background:var(--acc);border-color:var(--acc)}
+  .panel h4{margin:14px 0 6px;font-size:16px}
+  .vtable{max-height:34vh;overflow:auto;border:1px solid var(--line);border-radius:12px}
+  .vrow{display:grid;grid-template-columns:110px 1fr 120px;gap:8px;padding:8px 12px;border-bottom:1px solid #ffffff0d;font-size:14px;align-items:center}
+  .vrow.t{grid-template-columns:1fr 120px}
+  .vrow:last-child{border-bottom:0}
+  .vrow .ok{color:#7df0c2}.vrow .wait{color:var(--mut)}
+  .vrow .ex{font-size:11px;color:#ffd770;margin-left:6px}
+  .vempty{padding:14px;color:var(--mut);text-align:center;font-size:14px}
   .names{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .names div{display:flex;align-items:center;gap:6px}
   .names span{width:28px;color:var(--acc2);font-weight:700;text-align:right}
@@ -128,15 +146,7 @@
           <button id="btnShow">👁 แสดงคะแนน</button>
           <button id="btnReset">🔄 เริ่มใหม่ทั้งหมด</button>
         </div>
-        <div class="quickset adm">
-          <span class="lbl">👥 จำนวนคน</span>
-          <button class="rb" id="qMinus">−</button><span class="big" id="qCount">10</span><button class="rb" id="qPlus">+</button>
-          <span class="sep"></span>
-          <span class="lbl">⏱ ตั้งเวลา</span>
-          <input id="qMin" type="number" min="0" max="999" inputmode="numeric"> <span class="lbl">นาที</span>
-          <input id="qSec" type="number" min="0" max="59" inputmode="numeric"> <span class="lbl">วินาที</span>
-          <button class="pri" id="qSet">✓ ตั้งเวลา</button>
-        </div>
+
       </div>
     </div>
     <div class="grid" id="grid"></div>
@@ -156,7 +166,8 @@
 <!-- settings -->
 <div class="modal hidden" id="modal">
   <div class="panel">
-    <h3>⚙ ตั้งค่าการโหวต</h3>
+    <div class="tabs"><button class="on" data-tab="set">⚙ ตั้งค่า</button><button data-tab="list">📋 รายชื่อผู้โหวต <span class="tag">เฉพาะแอดมิน</span></button></div>
+    <div id="tabSet">
     <label>หัวข้อการโหวต</label>
     <input id="fTitle" maxlength="80">
     <label>จำนวนผู้เข้าประกวด (1–50 คน)</label>
@@ -165,9 +176,12 @@
     <div class="names" id="fNames"></div>
     <label class="chk"><input id="fReq" type="checkbox"> 🎓 ให้กรอกรหัสนิสิตก่อนโหวต (1 รหัส โหวตได้ 1 ครั้ง)</label>
     <div id="reqBox">
-      <label>รายชื่อรหัสนิสิตที่มีสิทธิ์โหวต <span id="allowN" style="color:var(--acc2)"></span></label>
-      <textarea id="fAllow" rows="5" placeholder="วางรหัสนิสิตได้เลย บรรทัดละ 1 รหัส หรือคั่นด้วยเว้นวรรค/จุลภาค&#10;เว้นว่างไว้ = ใครกรอกรหัสก็โหวตได้"></textarea>
-      <div class="note" style="text-align:left">ก๊อปคอลัมน์รหัสจาก Excel หรือ Google Sheets มาวางได้เลย · ถ้าเว้นว่าง ทุกคนที่กรอกรหัส 6–12 หลักโหวตได้</div>
+      <label>🎓 รายชื่อนิสิตที่มีสิทธิ์โหวต <span id="allowN" style="color:var(--acc2)"></span></label>
+      <textarea id="fAllow" rows="6" placeholder="บรรทัดละ 1 คน: รหัสนิสิต ตามด้วยชื่อ (ชื่อจะใส่หรือไม่ใส่ก็ได้)&#10;68040197 เขมจิรา สายนาค&#10;68040333&#10;เว้นว่างไว้ = ใครกรอกรหัสก็โหวตได้"></textarea>
+      <div class="note" style="text-align:left">ก๊อป 2 คอลัมน์ (รหัส กับ ชื่อ) จาก Excel หรือ Google Sheets มาวางได้เลย</div>
+      <label>👩‍🏫 รายชื่ออาจารย์ <span id="teachN" style="color:var(--acc2)"></span></label>
+      <textarea id="fTeach" rows="4" placeholder="บรรทัดละ 1 ท่าน เช่น&#10;อ.ดร.สมชาย ใจดี&#10;ผศ.สมหญิง รักเรียน"></textarea>
+      <div class="note" style="text-align:left">อาจารย์จะกดปุ่ม "อาจารย์" แล้วเลือกชื่อตัวเองเพื่อโหวต ท่านละ 1 ครั้ง · ถ้าเว้นว่าง หน้ามือถือจะไม่มีปุ่มอาจารย์</div>
     </div>
     <div id="strictBox">
     <label class="chk"><input id="fStrict" type="checkbox">
@@ -182,6 +196,18 @@
     </div>
     <div class="note" style="text-align:left;margin-top:6px">* ถ้ากำลังโหวตอยู่ เวลาจะเริ่มนับใหม่ตามที่ตั้ง</div>
     <div class="actions"><button id="mCancel">ยกเลิก</button><button class="pri" id="mSave">บันทึก</button></div>
+    </div>
+    <div id="tabList" class="hidden">
+      <div class="sum" id="lSum"></div>
+      <div class="lbar">
+        <input id="lSearch" placeholder="🔎 ค้นหารหัสหรือชื่อ">
+        <div class="seg" id="lFilter"><button class="on" data-f="all">ทั้งหมด</button><button data-f="yes">โหวตแล้ว</button><button data-f="no">ยังไม่โหวต</button></div>
+      </div>
+      <h4>👩‍🏫 อาจารย์</h4><div class="vtable" id="lTeach"></div>
+      <h4>🎓 นิสิต</h4><div class="vtable" id="lStu"></div>
+      <div class="note" style="text-align:left;margin-top:10px">🔒 หน้านี้บอกแค่ว่าใครโหวตแล้วหรือยัง ไม่บอกว่าเลือกหมายเลขไหน (โหวตเป็นความลับ)</div>
+      <div class="actions"><button id="lCsv">⬇ ดาวน์โหลดรายชื่อ (Excel)</button><button class="pri" id="lClose">ปิด</button></div>
+    </div>
   </div>
 </div>
 
@@ -243,8 +269,9 @@ setInterval(tickClock, 200);
 
 function render() {
   $('#title').textContent = S.title; document.title = S.title + ' · จอใหญ่';
-  $('#total').textContent = S.requireId && S.allowCount ? S.totalVotes + ' / ' + S.allowCount : S.totalVotes;
-  $('#note').textContent = S.requireId ? '🎓 กรอกรหัสนิสิต · 1 รหัส โหวตได้ 1 ครั้ง' : '1 เครื่อง โหวตได้ 1 ครั้ง';
+  const elig = S.requireId && S.allowCount ? S.allowCount + (S.teachers || []).length : 0;
+  $('#total').textContent = elig ? S.totalVotes + ' / ' + elig : S.totalVotes;
+  $('#note').textContent = S.requireId ? (S.teachers && S.teachers.length ? '🎓 นิสิตกรอกรหัส · 👩‍🏫 อาจารย์เลือกชื่อ · 1 คน 1 โหวต' : '🎓 กรอกรหัสนิสิต · 1 รหัส โหวตได้ 1 ครั้ง') : '1 เครื่อง โหวตได้ 1 ครั้ง';
   $('#online').textContent = S.online;
   const [txt, cls] = STATUS[S.status];
   $('#status').textContent = txt; $('#status').className = 'status ' + cls;
@@ -254,7 +281,7 @@ function render() {
   $('#btnStop').disabled = !(S.status === 'open' || S.status === 'paused');
   $('#btnShow').textContent = S.showResults ? '🙈 ซ่อนคะแนน' : '👁 แสดงคะแนน';
   tickClock();
-  renderQuick();
+  if (!$('#modal').classList.contains('hidden') && tab === 'list') renderList();
 
   const show = S.showResults && S.counts;
   const max = show ? Math.max(1, ...S.counts) : 1;
@@ -312,38 +339,26 @@ $('#btnShow').onclick = () => socket.emit('showResults', !S.showResults);
 $('#btnReset').onclick = () => { if (confirm('ล้างคะแนนทั้งหมดและเริ่มใหม่ใช่ไหม?')) socket.emit('resetAll'); };
 
 
-// ----- ตั้งค่าด่วนบนจอหลัก -----
-function changeCount(d) {
-  const n = S.names.length + d;
-  if (n < 1 || n > 50) return;
-  if (d < 0 && S.counts && S.counts[n] > 0 && !confirm(`หมายเลข ${n + 1} มี ${S.counts[n]} เสียงแล้ว ถ้าลบ คะแนนนี้จะหายไป ลบไหม?`)) return;
-  const names = S.names.slice(0, n);
-  while (names.length < n) names.push('');
-  socket.emit('setup', { names });
-}
-$('#qMinus').onclick = () => changeCount(-1);
-$('#qPlus').onclick = () => changeCount(1);
-$('#qSet').onclick = () => {
-  const t = (Number($('#qMin').value) || 0) * 60 + (Number($('#qSec').value) || 0);
-  if (S.status === 'open' && !confirm(`ตั้งเวลาใหม่เป็น ${fmt(t)} และเริ่มนับใหม่ตอนนี้เลยไหม?`)) return;
-  socket.emit('setup', { duration: t });
-  $('#qMin').blur(); $('#qSec').blur();
-};
-['qMin', 'qSec'].forEach((id) => $('#' + id).addEventListener('keydown', (e) => { if (e.key === 'Enter') $('#qSet').click(); }));
-function renderQuick() {
-  $('#qCount').textContent = S.names.length;
-  $('#qMinus').disabled = S.names.length <= 1; $('#qPlus').disabled = S.names.length >= 50;
-  if (document.activeElement !== $('#qMin') && document.activeElement !== $('#qSec')) {
-    $('#qMin').value = Math.floor(S.duration / 60); $('#qSec').value = S.duration % 60;
-  }
-}
-
 // ----- รหัสนิสิต -----
-const parseAllow = () => [...new Set(($('#fAllow').value.match(/\d{6,12}/g) || []))];
-function countAllow() { const n = parseAllow().length; $('#allowN').textContent = n ? `(${n} รหัส)` : '(ว่าง = ใครก็ได้)'; }
+// แต่ละบรรทัด: รหัส + ชื่อ (ถ้ามี) · ถ้าบรรทัดมีแต่ตัวเลขหลายรหัส ก็แยกให้
+const parseAllow = () => {
+  const out = [], seen = new Set();
+  for (const line of $('#fAllow').value.split(/\r?\n/)) {
+    const ids = line.match(/\d{6,12}/g) || [];
+    if (!ids.length) continue;
+    const rest = line.replace(/\d{6,12}/g, '').replace(/[,;\t]+/g, ' ').trim();
+    if (ids.length > 1 && !rest) ids.forEach((id) => { if (!seen.has(id)) { seen.add(id); out.push(id); } });
+    else if (!seen.has(ids[0])) { seen.add(ids[0]); out.push(rest ? ids[0] + ' ' + rest : ids[0]); }
+  }
+  return out;
+};
+function countAllow() { const n = parseAllow().length; $('#allowN').textContent = n ? `(${n} คน)` : '(ว่าง = ใครก็ได้)'; }
+const parseTeach = () => [...new Set($('#fTeach').value.split('\n').map((x) => x.trim()).filter(Boolean))];
+function countTeach() { const n = parseTeach().length; $('#teachN').textContent = n ? `(${n} ท่าน)` : '(ว่าง = ไม่มีปุ่มอาจารย์)'; }
 function syncReq() { $('#reqBox').style.display = $('#fReq').checked ? '' : 'none'; $('#strictBox').style.display = $('#fReq').checked ? 'none' : ''; }
 $('#fReq').onchange = syncReq;
 $('#fAllow').oninput = countAllow;
+$('#fTeach').oninput = countTeach;
 
 // ----- settings modal -----
 function buildNames(n, keep) {
@@ -357,7 +372,8 @@ $('#btnSetup').onclick = () => {
   $('#fStrict').checked = S.strict !== false;
   $('#fReq').checked = !!S.requireId;
   $('#fAllow').value = (S.allowList || []).join('\n');
-  syncReq(); countAllow();
+  $('#fTeach').value = (S.teachers || []).join('\n');
+  syncReq(); countAllow(); countTeach(); showTab('set');
   $('#fCount').value = S.names.length;
   buildNames(S.names.length, S.names.map((n, i) => n === `คนที่ ${i + 1}` ? '' : n));
   $('#fMin').value = Math.floor(S.duration / 60); $('#fSec').value = S.duration % 60;
@@ -370,11 +386,52 @@ document.querySelectorAll('.quick button').forEach((b) => b.onclick = () => { co
 $('#mCancel').onclick = () => $('#modal').classList.add('hidden');
 $('#mSave').onclick = () => {
   const names = [...document.querySelectorAll('#fNames input')].map((e) => e.value);
-  const p = { title: $('#fTitle').value, names, strict: $('#fStrict').checked, requireId: $('#fReq').checked, allow: parseAllow() };
+  const p = { title: $('#fTitle').value, names, strict: $('#fStrict').checked, requireId: $('#fReq').checked, allow: parseAllow(), teachers: parseTeach() };
   const dur = (Number($('#fMin').value) || 0) * 60 + (Number($('#fSec').value) || 0);
   if (dur !== S.duration) p.duration = dur;
   socket.emit('setup', p);
   $('#modal').classList.add('hidden');
+};
+
+// ----- รายชื่อผู้โหวต (เฉพาะแอดมิน) -----
+let tab = 'set', lf = 'all';
+function showTab(t) {
+  tab = t;
+  document.querySelectorAll('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === t));
+  $('#tabSet').classList.toggle('hidden', t !== 'set'); $('#tabList').classList.toggle('hidden', t !== 'list');
+  if (t === 'list') renderList();
+}
+document.querySelectorAll('.tabs button').forEach((b) => b.onclick = () => showTab(b.dataset.tab));
+$('#lFilter').onclick = (e) => { const b = e.target.closest('button'); if (!b) return; lf = b.dataset.f;
+  document.querySelectorAll('#lFilter button').forEach((x) => x.classList.toggle('on', x === b)); renderList(); };
+$('#lSearch').oninput = () => renderList();
+$('#lClose').onclick = () => $('#modal').classList.add('hidden');
+const tm = (t) => t ? new Date(t).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '';
+function renderList() {
+  const L = S.voterList || { students: [], teachers: [] };
+  const sv = L.students.filter((x) => x.voted).length, tv = L.teachers.filter((x) => x.voted).length;
+  const listed = L.students.filter((x) => !x.extra).length;
+  $('#lSum').innerHTML = `<div>🎓 นิสิตโหวตแล้ว<br><b>${sv}</b> ${listed ? '/ ' + listed + ' คน' : 'คน (ไม่ได้จำกัดรายชื่อ)'}</div>
+    <div>👩‍🏫 อาจารย์โหวตแล้ว<br><b>${tv}</b> / ${L.teachers.length} ท่าน</div>`;
+  const q = $('#lSearch').value.trim().toLowerCase();
+  const pass = (x, text) => (lf === 'all' || (lf === 'yes') === x.voted) && (!q || text.toLowerCase().includes(q));
+  const st = (x) => x.voted ? `<span class="ok">✅ โหวตแล้ว ${tm(x.at)}</span>` : '<span class="wait">⏳ ยังไม่โหวต</span>';
+  const T = L.teachers.filter((x) => pass(x, x.name));
+  $('#lTeach').innerHTML = T.length ? T.map((x) => `<div class="vrow t"><span>${esc(x.name)}</span>${st(x)}</div>`).join('')
+    : `<div class="vempty">${L.teachers.length ? 'ไม่พบ' : 'ยังไม่ได้ใส่รายชื่ออาจารย์ (ใส่ได้ที่แท็บตั้งค่า)'}</div>`;
+  const Sx = L.students.filter((x) => pass(x, x.sid + ' ' + x.name)).sort((a, b) => (b.voted - a.voted) || (b.at - a.at) || a.sid.localeCompare(b.sid));
+  $('#lStu').innerHTML = Sx.length ? Sx.map((x) => `<div class="vrow"><span>${esc(x.sid)}</span><span>${esc(x.name)}${x.extra ? '<span class="ex">นอกรายชื่อ</span>' : ''}</span>${st(x)}</div>`).join('')
+    : `<div class="vempty">${L.students.length ? 'ไม่พบ' : 'ยังไม่มีนิสิตโหวต'}</div>`;
+}
+$('#lCsv').onclick = () => {
+  const L = S.voterList || { students: [], teachers: [] };
+  const rows = [['ประเภท', 'รหัสนิสิต', 'ชื่อ', 'สถานะ', 'เวลาที่โหวต']];
+  L.teachers.forEach((x) => rows.push(['อาจารย์', '', x.name, x.voted ? 'โหวตแล้ว' : 'ยังไม่โหวต', tm(x.at)]));
+  L.students.forEach((x) => rows.push(['นิสิต', x.sid, x.name, x.voted ? 'โหวตแล้ว' : 'ยังไม่โหวต', tm(x.at)]));
+  const csv = '\ufeff' + rows.map((r) => r.map((c) => '"' + String(c).replace(/"/g, '""') + '"').join(',')).join('\r\n');
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'รายชื่อผู้โหวต-' + room + '.csv'; a.click();
 };
 
 (() => { const s = document.createElement('div'); s.className = 'snow';

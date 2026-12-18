@@ -70,15 +70,22 @@ function newRoom(code, adminKey) {
     ids: new Map(),            // ตัวระบุเครื่อง (คุกกี้/เครื่อง/ลายนิ้วมือ) -> voterId
     strict: true,              // กันโหวตซ้ำแบบเข้มงวด (ดูรุ่นเครื่อง + เครือข่าย) ใช้ตอนไม่บังคับรหัส
     requireId: true,           // ต้องกรอกรหัสนิสิตก่อนโหวต
-    allow: new Set(),          // รายชื่อรหัสที่มีสิทธิ์ (ว่าง = ใครก็ได้)
+    allow: new Map(),          // รหัสนิสิตที่มีสิทธิ์ -> ชื่อ (ว่าง = ใครก็ได้)
     idVotes: new Map(),        // รหัสนิสิต -> หมายเลขที่โหวต
+    idTime: new Map(),         // รหัสนิสิต -> เวลาที่โหวต
+    teachers: [],              // รายชื่ออาจารย์
+    tVotes: new Map(),         // ชื่ออาจารย์ -> หมายเลขที่โหวต
+    tTime: new Map(),          // ชื่ออาจารย์ -> เวลาที่โหวต
     last: Date.now(),
   };
 }
 
 function counts(r) {
   const c = new Array(r.names.length).fill(0);
-  for (const i of (r.requireId ? r.idVotes : r.votes).values()) if (i < c.length) c[i]++;
+  if (r.requireId) {
+    for (const i of r.idVotes.values()) if (i < c.length) c[i]++;
+    for (const i of r.tVotes.values()) if (i < c.length) c[i]++;
+  } else for (const i of r.votes.values()) if (i < c.length) c[i]++;
   return c;
 }
 
@@ -96,7 +103,9 @@ function stateOf(r, forHost) {
     strict: r.strict,
     requireId: r.requireId,
     allowCount: r.allow.size,
-    allowList: forHost ? [...r.allow] : undefined,
+    teachers: r.teachers,                       // มือถือเห็นแค่ชื่อ ไม่เห็นว่าใครโหวตแล้ว
+    allowList: forHost ? [...r.allow].map(([sid, name]) => name ? sid + ' ' + name : sid) : undefined,
+    voterList: forHost ? voterList(r) : undefined,
     totalVotes: c.reduce((a, b) => a + b, 0),
     online: new Set(r.voters.values()).size,
     counts: forHost || r.showResults ? c : null,
@@ -151,6 +160,16 @@ function resolveVoter(r, keys) {
 }
 
 const cleanSid = (v) => String(v || '').replace(/\D/g, '');
+const cleanName = (v) => String(v || '').replace(/\s+/g, ' ').trim().slice(0, 60);
+
+// รายชื่อสำหรับแอดมิน: ใครโหวตแล้ว/ยัง (ไม่บอกว่าเลือกหมายเลขไหน)
+function voterList(r) {
+  const students = [];
+  for (const [sid, name] of r.allow) students.push({ sid, name, voted: r.idVotes.has(sid), at: r.idTime.get(sid) || 0 });
+  for (const sid of r.idVotes.keys()) if (!r.allow.has(sid)) students.push({ sid, name: '', voted: true, at: r.idTime.get(sid) || 0, extra: true });
+  const teachers = r.teachers.map((name) => ({ name, voted: r.tVotes.has(name), at: r.tTime.get(name) || 0 }));
+  return { students, teachers };
+}
 function checkSid(r, sid) {
   if (!/^\d{6,12}$/.test(sid)) return 'กรอกรหัสนิสิตให้ถูกต้อง (ตัวเลข 6–12 หลัก)';
   if (r.allow.size && !r.allow.has(sid)) return 'รหัสนี้ไม่อยู่ในรายชื่อผู้มีสิทธิ์โหวต';
@@ -190,7 +209,8 @@ io.on('connection', (socket) => {
     socket.join(code + ':voter');
     socket.join(code + ':me:' + clientId);
     const sid = cleanSid(p.sid);
-    if (r.requireId) socket.emit('myVote', sid && r.idVotes.has(sid) ? r.idVotes.get(sid) : null);
+    const tn = cleanName(p.teacher);
+    if (r.requireId) socket.emit('myVote', tn ? (r.tVotes.has(tn) ? r.tVotes.get(tn) : null) : (sid && r.idVotes.has(sid) ? r.idVotes.get(sid) : null));
     else socket.emit('myVote', r.votes.has(clientId) ? r.votes.get(clientId) : null);
     broadcast(r);
   });
@@ -210,11 +230,20 @@ io.on('connection', (socket) => {
     const p = payload && typeof payload === 'object' ? payload : { index: payload };
     const i = Number(p.index);
     if (!Number.isInteger(i) || i < 0 || i >= r.names.length) return ack({ error: 'ตัวเลือกไม่ถูกต้อง' });
+    if (r.requireId && p.teacher) {
+      const tn = cleanName(p.teacher);
+      if (!r.teachers.includes(tn)) return ack({ error: 'ไม่พบชื่ออาจารย์ท่านนี้ในรายชื่อ' });
+      if (r.tVotes.has(tn)) return ack({ error: 'อาจารย์ท่านนี้โหวตไปแล้ว' });
+      r.tVotes.set(tn, i); r.tTime.set(tn, Date.now());
+      r.last = Date.now();
+      ack({ ok: true, index: i, teacher: tn });
+      return broadcast(r);
+    }
     if (r.requireId) {
       const sid = cleanSid(p.sid);
       const err = checkSid(r, sid);
       if (err) return ack({ error: err });
-      r.idVotes.set(sid, i);
+      r.idVotes.set(sid, i); r.idTime.set(sid, Date.now());
       r.last = Date.now();
       ack({ ok: true, index: i, sid });
       return broadcast(r);
@@ -233,14 +262,27 @@ io.on('connection', (socket) => {
   socket.on('setup', admin((r, p = {}) => {
     if (typeof p.strict === 'boolean') r.strict = p.strict;
     if (typeof p.requireId === 'boolean') r.requireId = p.requireId;
-    if (Array.isArray(p.allow)) r.allow = new Set(p.allow.map(cleanSid).filter((x) => /^\d{6,12}$/.test(x)).slice(0, 5000));
-    if (r.allow.size) for (const k of [...r.idVotes.keys()]) if (!r.allow.has(k)) r.idVotes.delete(k);  // คะแนนจากรหัสนอกรายชื่อไม่นับ
+    if (Array.isArray(p.allow)) {
+      // แต่ละบรรทัด: "รหัส" หรือ "รหัส ชื่อ-นามสกุล"
+      const m = new Map();
+      for (const line of p.allow.slice(0, 5000)) {
+        const mm = String(line).match(/(\d{6,12})\D*?([^\d].*)?$/);
+        if (mm && !m.has(mm[1])) m.set(mm[1], cleanName(mm[2] || '').replace(/^[,;:\-\s]+/, ''));
+      }
+      r.allow = m;
+      if (r.allow.size) for (const k of [...r.idVotes.keys()]) if (!r.allow.has(k)) { r.idVotes.delete(k); r.idTime.delete(k); }  // รหัสนอกรายชื่อไม่นับ
+    }
+    if (Array.isArray(p.teachers)) {
+      r.teachers = [...new Set(p.teachers.map(cleanName).filter(Boolean))].slice(0, 200);
+      for (const k of [...r.tVotes.keys()]) if (!r.teachers.includes(k)) { r.tVotes.delete(k); r.tTime.delete(k); }
+    }
     if (typeof p.title === 'string') r.title = p.title.trim().slice(0, 80) || 'โหวต';
     if (Array.isArray(p.names)) {
       const n = Math.max(1, Math.min(MAX_CANDIDATES, p.names.length));
       r.names = Array.from({ length: n }, (_, i) => String(p.names[i] || '').trim().slice(0, 40) || `คนที่ ${i + 1}`);
       for (const [k, v] of r.votes) if (v >= n) r.votes.delete(k);
       for (const [k, v] of r.idVotes) if (v >= n) r.idVotes.delete(k);
+      for (const [k, v] of r.tVotes) if (v >= n) r.tVotes.delete(k);
     }
     if (p.duration !== undefined) {
       r.duration = Math.max(0, Math.min(24 * 3600, Math.round(Number(p.duration) || 0)));
@@ -271,9 +313,9 @@ io.on('connection', (socket) => {
       r.remaining = Math.max(0, r.remaining + s);
     }
   }));
-  socket.on('resetVotes', admin((r) => { r.votes.clear(); r.idVotes.clear(); io.to(r.code + ':voter').emit('myVote', null); }));
+  socket.on('resetVotes', admin((r) => { r.votes.clear(); r.idVotes.clear(); r.idTime.clear(); r.tVotes.clear(); r.tTime.clear(); io.to(r.code + ':voter').emit('myVote', null); }));
   socket.on('resetAll', admin((r) => {
-    clearTimer(r); r.votes.clear(); r.idVotes.clear(); r.status = 'idle'; r.remaining = r.duration; r.endsAt = 0; r.showResults = false;
+    clearTimer(r); r.votes.clear(); r.idVotes.clear(); r.idTime.clear(); r.tVotes.clear(); r.tTime.clear(); r.status = 'idle'; r.remaining = r.duration; r.endsAt = 0; r.showResults = false;
     io.to(r.code + ':voter').emit('myVote', null);
   }));
   socket.on('showResults', admin((r, v) => { r.showResults = !!v; }));
