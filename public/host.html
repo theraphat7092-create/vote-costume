@@ -56,6 +56,10 @@
   input:focus{border-color:var(--acc)}
   .row2{display:flex;gap:10px;align-items:center}
   .row2 input{width:90px;text-align:center}
+  .chk{display:flex!important;gap:10px;align-items:center;color:var(--txt)!important;margin-top:16px!important;font-size:15px!important;cursor:pointer}
+  .chk input{width:20px;height:20px;flex:none}
+  textarea{font:inherit;color:var(--txt);background:#061710;border:1px solid var(--line);border-radius:10px;padding:9px 11px;width:100%;outline:none;resize:vertical;letter-spacing:1px}
+  textarea:focus{border-color:var(--acc)}
   .names{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .names div{display:flex;align-items:center;gap:6px}
   .names span{width:28px;color:var(--acc2);font-weight:700;text-align:right}
@@ -145,7 +149,7 @@
       <div class="code" id="code"></div>
       <div class="url" id="url"></div>
     </div>
-    <div class="note" id="note">คนละ 1 เสียง · เปลี่ยนใจได้จนกว่าจะหมดเวลา</div>
+    <div class="note" id="note">1 เครื่อง โหวตได้ 1 ครั้ง</div>
   </aside>
 </div>
 
@@ -159,6 +163,17 @@
     <div class="row2"><button id="nMinus">−</button><input id="fCount" type="number" min="1" max="50"><button id="nPlus">+</button></div>
     <label>ชื่อผู้เข้าประกวด (เว้นว่างไว้ได้ จะใช้ “คนที่ 1, 2, 3…”)</label>
     <div class="names" id="fNames"></div>
+    <label class="chk"><input id="fReq" type="checkbox"> 🎓 ให้กรอกรหัสนิสิตก่อนโหวต (1 รหัส โหวตได้ 1 ครั้ง)</label>
+    <div id="reqBox">
+      <label>รายชื่อรหัสนิสิตที่มีสิทธิ์โหวต <span id="allowN" style="color:var(--acc2)"></span></label>
+      <textarea id="fAllow" rows="5" placeholder="วางรหัสนิสิตได้เลย บรรทัดละ 1 รหัส หรือคั่นด้วยเว้นวรรค/จุลภาค&#10;เว้นว่างไว้ = ใครกรอกรหัสก็โหวตได้"></textarea>
+      <div class="note" style="text-align:left">ก๊อปคอลัมน์รหัสจาก Excel หรือ Google Sheets มาวางได้เลย · ถ้าเว้นว่าง ทุกคนที่กรอกรหัส 6–12 หลักโหวตได้</div>
+    </div>
+    <div id="strictBox">
+    <label class="chk"><input id="fStrict" type="checkbox">
+      กันโหวตซ้ำแบบเข้มงวด (แนะนำ)</label>
+    <div class="note" style="text-align:left">ตรวจทั้งเบราว์เซอร์ รุ่นมือถือ และเครือข่าย แม้สแกนใหม่ด้วยแอปอื่นหรือโหมดไม่ระบุตัวตนก็โหวตซ้ำไม่ได้ · ถ้ามีเพื่อนมือถือรุ่นเดียวกันใช้ Wi-Fi เดียวกันแล้วขึ้นว่าโหวตแล้ว ให้ปิดตัวเลือกนี้ หรือให้เพื่อนสลับไปใช้เน็ตมือถือ</div>
+    </div>
     <label>เวลาโหวต</label>
     <div class="row2"><input id="fMin" type="number" min="0" max="999"> นาที <input id="fSec" type="number" min="0" max="59"> วินาที</div>
     <div class="quick">
@@ -228,7 +243,8 @@ setInterval(tickClock, 200);
 
 function render() {
   $('#title').textContent = S.title; document.title = S.title + ' · จอใหญ่';
-  $('#total').textContent = S.totalVotes;
+  $('#total').textContent = S.requireId && S.allowCount ? S.totalVotes + ' / ' + S.allowCount : S.totalVotes;
+  $('#note').textContent = S.requireId ? '🎓 กรอกรหัสนิสิต · 1 รหัส โหวตได้ 1 ครั้ง' : '1 เครื่อง โหวตได้ 1 ครั้ง';
   $('#online').textContent = S.online;
   const [txt, cls] = STATUS[S.status];
   $('#status').textContent = txt; $('#status').className = 'status ' + cls;
@@ -322,6 +338,13 @@ function renderQuick() {
   }
 }
 
+// ----- รหัสนิสิต -----
+const parseAllow = () => [...new Set(($('#fAllow').value.match(/\d{6,12}/g) || []))];
+function countAllow() { const n = parseAllow().length; $('#allowN').textContent = n ? `(${n} รหัส)` : '(ว่าง = ใครก็ได้)'; }
+function syncReq() { $('#reqBox').style.display = $('#fReq').checked ? '' : 'none'; $('#strictBox').style.display = $('#fReq').checked ? 'none' : ''; }
+$('#fReq').onchange = syncReq;
+$('#fAllow').oninput = countAllow;
+
 // ----- settings modal -----
 function buildNames(n, keep) {
   const old = keep || [...document.querySelectorAll('#fNames input')].map((e) => e.value);
@@ -331,6 +354,10 @@ function buildNames(n, keep) {
 function setCount(n) { n = Math.max(1, Math.min(50, Number(n) || 1)); $('#fCount').value = n; buildNames(n); }
 $('#btnSetup').onclick = () => {
   $('#fTitle').value = S.title;
+  $('#fStrict').checked = S.strict !== false;
+  $('#fReq').checked = !!S.requireId;
+  $('#fAllow').value = (S.allowList || []).join('\n');
+  syncReq(); countAllow();
   $('#fCount').value = S.names.length;
   buildNames(S.names.length, S.names.map((n, i) => n === `คนที่ ${i + 1}` ? '' : n));
   $('#fMin').value = Math.floor(S.duration / 60); $('#fSec').value = S.duration % 60;
@@ -343,7 +370,7 @@ document.querySelectorAll('.quick button').forEach((b) => b.onclick = () => { co
 $('#mCancel').onclick = () => $('#modal').classList.add('hidden');
 $('#mSave').onclick = () => {
   const names = [...document.querySelectorAll('#fNames input')].map((e) => e.value);
-  const p = { title: $('#fTitle').value, names };
+  const p = { title: $('#fTitle').value, names, strict: $('#fStrict').checked, requireId: $('#fReq').checked, allow: parseAllow() };
   const dur = (Number($('#fMin').value) || 0) * 60 + (Number($('#fSec').value) || 0);
   if (dur !== S.duration) p.duration = dur;
   socket.emit('setup', p);

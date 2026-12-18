@@ -5,6 +5,7 @@ const os = require('os');
 const express = require('express');
 const { Server } = require('socket.io');
 const QRCode = require('qrcode');
+const crypto = require('crypto');
 
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
@@ -18,7 +19,14 @@ app.use(express.static(path.join(__dirname, 'public'), { index: false }));
 
 app.get('/', (req, res) => res.redirect('/host'));
 app.get('/host', (req, res) => res.sendFile(path.join(__dirname, 'public', 'host.html')));
-app.get('/v/:room', (req, res) => res.sendFile(path.join(__dirname, 'public', 'vote.html')));
+// ตั้งคุกกี้ประจำเครื่อง (อยู่ได้ 1 ปี) ไว้จำว่าเครื่องนี้เคยโหวตหรือยัง
+app.get('/v/:room', (req, res) => {
+  if (!/(?:^|;\s*)vid=/.test(req.headers.cookie || '')) {
+    const secure = (req.headers['x-forwarded-proto'] || req.protocol) === 'https';
+    res.cookie('vid', crypto.randomBytes(12).toString('hex'), { maxAge: 365 * 24 * 3600e3, httpOnly: true, sameSite: 'lax', secure });
+  }
+  res.sendFile(path.join(__dirname, 'public', 'vote.html'));
+});
 
 function lanIP() {
   for (const list of Object.values(os.networkInterfaces()))
@@ -58,14 +66,19 @@ function newRoom(code, adminKey) {
     endsAt: 0,                 // เวลาหมด (ms) ตอน open
     showResults: false,
     timer: null,
-    voters: new Map(),         // socketId -> clientId
+    voters: new Map(),         // socketId -> voterId
+    ids: new Map(),            // ตัวระบุเครื่อง (คุกกี้/เครื่อง/ลายนิ้วมือ) -> voterId
+    strict: true,              // กันโหวตซ้ำแบบเข้มงวด (ดูรุ่นเครื่อง + เครือข่าย) ใช้ตอนไม่บังคับรหัส
+    requireId: true,           // ต้องกรอกรหัสนิสิตก่อนโหวต
+    allow: new Set(),          // รายชื่อรหัสที่มีสิทธิ์ (ว่าง = ใครก็ได้)
+    idVotes: new Map(),        // รหัสนิสิต -> หมายเลขที่โหวต
     last: Date.now(),
   };
 }
 
 function counts(r) {
   const c = new Array(r.names.length).fill(0);
-  for (const i of r.votes.values()) if (i < c.length) c[i]++;
+  for (const i of (r.requireId ? r.idVotes : r.votes).values()) if (i < c.length) c[i]++;
   return c;
 }
 
@@ -80,6 +93,10 @@ function stateOf(r, forHost) {
     endsAt: r.endsAt,
     serverNow: Date.now(),
     showResults: r.showResults,
+    strict: r.strict,
+    requireId: r.requireId,
+    allowCount: r.allow.size,
+    allowList: forHost ? [...r.allow] : undefined,
     totalVotes: c.reduce((a, b) => a + b, 0),
     online: new Set(r.voters.values()).size,
     counts: forHost || r.showResults ? c : null,
@@ -113,6 +130,34 @@ function closeVoting(r) {
   broadcast(r);
 }
 
+
+// ---------- ระบุตัวเครื่อง ----------
+const sha = (s) => crypto.createHash('sha256').update(String(s)).digest('hex').slice(0, 20);
+function cookieVid(socket) {
+  const m = String(socket.handshake.headers.cookie || '').match(/(?:^|;\s*)vid=([a-f0-9]{8,64})/);
+  return m ? m[1] : null;
+}
+function clientIP(socket) {
+  const xf = socket.handshake.headers['x-forwarded-for'];
+  return String(xf ? xf.split(',')[0] : socket.handshake.address || '').trim();
+}
+// หา voterId เดิมจากตัวระบุใดก็ได้ ถ้าไม่เจอสร้างใหม่ แล้วผูกตัวระบุทั้งหมดเข้ากับ voterId นั้น
+function resolveVoter(r, keys) {
+  let id = null;
+  for (const k of keys) if (k && r.ids.has(k)) { id = r.ids.get(k); break; }
+  if (!id) id = crypto.randomBytes(8).toString('hex');
+  for (const k of keys) if (k && !r.ids.has(k)) r.ids.set(k, id);
+  return id;
+}
+
+const cleanSid = (v) => String(v || '').replace(/\D/g, '');
+function checkSid(r, sid) {
+  if (!/^\d{6,12}$/.test(sid)) return 'กรอกรหัสนิสิตให้ถูกต้อง (ตัวเลข 6–12 หลัก)';
+  if (r.allow.size && !r.allow.has(sid)) return 'รหัสนี้ไม่อยู่ในรายชื่อผู้มีสิทธิ์โหวต';
+  if (r.idVotes.has(sid)) return 'รหัสนี้โหวตไปแล้ว (1 รหัสโหวตได้ 1 ครั้ง)';
+  return null;
+}
+
 io.on('connection', (socket) => {
   let room = null, isAdmin = false, clientId = socket.id;
 
@@ -134,23 +179,51 @@ io.on('connection', (socket) => {
     const r = rooms.get(code);
     if (!r) return socket.emit('noroom');
     room = r; r.last = Date.now();
-    clientId = String(p.clientId || socket.id).slice(0, 64);
+    const keys = [];
+    const ck = cookieVid(socket);
+    if (ck) keys.push('c:' + ck);
+    if (p.clientId) keys.push('l:' + String(p.clientId).slice(0, 64));
+    if (r.strict && p.fp) keys.push('f:' + sha(String(p.fp).slice(0, 500) + '|' + clientIP(socket)));
+    if (!keys.length) keys.push('s:' + socket.id);
+    clientId = resolveVoter(r, keys);
     r.voters.set(socket.id, clientId);
     socket.join(code + ':voter');
-    socket.emit('myVote', r.votes.has(clientId) ? r.votes.get(clientId) : null);
+    socket.join(code + ':me:' + clientId);
+    const sid = cleanSid(p.sid);
+    if (r.requireId) socket.emit('myVote', sid && r.idVotes.has(sid) ? r.idVotes.get(sid) : null);
+    else socket.emit('myVote', r.votes.has(clientId) ? r.votes.get(clientId) : null);
     broadcast(r);
   });
 
-  socket.on('vote', (index, ack) => {
+  socket.on('checkId', (v, ack) => {
+    if (typeof ack !== 'function' || !room) return;
+    const sid = cleanSid(v);
+    const err = checkSid(room, sid);
+    ack(err ? { error: err } : { ok: true });
+  });
+
+  socket.on('vote', (payload, ack) => {
     ack = typeof ack === 'function' ? ack : () => {};
     const r = room;
     if (!r || isAdmin) return ack({ error: 'ไม่ได้อยู่ในห้องโหวต' });
     if (r.status !== 'open') return ack({ error: r.status === 'closed' ? 'หมดเวลาโหวตแล้ว' : 'ยังไม่เปิดให้โหวต' });
-    const i = Number(index);
+    const p = payload && typeof payload === 'object' ? payload : { index: payload };
+    const i = Number(p.index);
     if (!Number.isInteger(i) || i < 0 || i >= r.names.length) return ack({ error: 'ตัวเลือกไม่ถูกต้อง' });
+    if (r.requireId) {
+      const sid = cleanSid(p.sid);
+      const err = checkSid(r, sid);
+      if (err) return ack({ error: err });
+      r.idVotes.set(sid, i);
+      r.last = Date.now();
+      ack({ ok: true, index: i, sid });
+      return broadcast(r);
+    }
+    if (r.votes.has(clientId)) return ack({ error: 'เครื่องนี้โหวตไปแล้ว (1 เครื่องโหวตได้ 1 ครั้ง)', index: r.votes.get(clientId) });
     r.votes.set(clientId, i);
     r.last = Date.now();
     ack({ ok: true, index: i });
+    socket.to(r.code + ':me:' + clientId).emit('myVote', i);   // แท็บ/แอปอื่นของเครื่องเดียวกัน
     broadcast(r);
   });
 
@@ -158,11 +231,16 @@ io.on('connection', (socket) => {
   const admin = (fn) => (...args) => { if (room && isAdmin) { room.last = Date.now(); fn(room, ...args); broadcast(room); } };
 
   socket.on('setup', admin((r, p = {}) => {
+    if (typeof p.strict === 'boolean') r.strict = p.strict;
+    if (typeof p.requireId === 'boolean') r.requireId = p.requireId;
+    if (Array.isArray(p.allow)) r.allow = new Set(p.allow.map(cleanSid).filter((x) => /^\d{6,12}$/.test(x)).slice(0, 5000));
+    if (r.allow.size) for (const k of [...r.idVotes.keys()]) if (!r.allow.has(k)) r.idVotes.delete(k);  // คะแนนจากรหัสนอกรายชื่อไม่นับ
     if (typeof p.title === 'string') r.title = p.title.trim().slice(0, 80) || 'โหวต';
     if (Array.isArray(p.names)) {
       const n = Math.max(1, Math.min(MAX_CANDIDATES, p.names.length));
       r.names = Array.from({ length: n }, (_, i) => String(p.names[i] || '').trim().slice(0, 40) || `คนที่ ${i + 1}`);
       for (const [k, v] of r.votes) if (v >= n) r.votes.delete(k);
+      for (const [k, v] of r.idVotes) if (v >= n) r.idVotes.delete(k);
     }
     if (p.duration !== undefined) {
       r.duration = Math.max(0, Math.min(24 * 3600, Math.round(Number(p.duration) || 0)));
@@ -193,9 +271,9 @@ io.on('connection', (socket) => {
       r.remaining = Math.max(0, r.remaining + s);
     }
   }));
-  socket.on('resetVotes', admin((r) => { r.votes.clear(); io.to(r.code + ':voter').emit('myVote', null); }));
+  socket.on('resetVotes', admin((r) => { r.votes.clear(); r.idVotes.clear(); io.to(r.code + ':voter').emit('myVote', null); }));
   socket.on('resetAll', admin((r) => {
-    clearTimer(r); r.votes.clear(); r.status = 'idle'; r.remaining = r.duration; r.endsAt = 0; r.showResults = false;
+    clearTimer(r); r.votes.clear(); r.idVotes.clear(); r.status = 'idle'; r.remaining = r.duration; r.endsAt = 0; r.showResults = false;
     io.to(r.code + ':voter').emit('myVote', null);
   }));
   socket.on('showResults', admin((r, v) => { r.showResults = !!v; }));
