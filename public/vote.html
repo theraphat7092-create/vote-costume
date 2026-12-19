@@ -179,7 +179,7 @@ function render() {
       <button class="c candy ${myVote === i ? 'sel' : ''}" data-i="${i}" ${open ? '' : 'disabled'}>
         <div class="n">${i + 1}</div>
         <div class="nm">${n === 'คนที่ ' + (i + 1) ? 'คนที่ ' + (i + 1) : esc(n)}</div>
-        ${showRes ? `<div class="v">${S.counts[i]} เสียง</div>` : ''}
+        ${showRes ? `<div class="v">${S.totalVotes ? '🏅 อันดับ ' + (1 + S.counts.filter((x) => x > S.counts[i]).length) + ' · ' : ''}${S.counts[i]} เสียง</div>` : ''}
       </button>`).join('')}</div>
     <div class="note">${S.requireId ? '1 คน โหวตได้ 1 ครั้ง' : '1 เครื่อง โหวตได้ 1 ครั้ง'} · ${voted ? 'ขอบคุณที่ร่วมโหวต 🎄 รอดูผลที่จอใหญ่' : open ? 'โหวตแล้วเปลี่ยนไม่ได้ เลือกให้ดีนะ' : S.status === 'closed' ? 'Merry Christmas 🎄 ขอบคุณที่ร่วมโหวต ดูผลได้ที่จอใหญ่' : 'เมื่อผู้จัดเปิดโหวต ปุ่มจะกดได้'}</div>`;
   tick();

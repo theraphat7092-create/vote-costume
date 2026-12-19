@@ -10,6 +10,21 @@ const crypto = require('crypto');
 const PORT = Number(process.env.PORT) || 3000;
 const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/+$/, '');
 const MAX_CANDIDATES = 50;
+const fs = require('fs');
+
+// ----- รายชื่อตั้งต้น (โหลดจากโฟลเดอร์ data ทุกครั้งที่เปิดห้องใหม่ แม้เซิร์ฟเวอร์จะหลับแล้วตื่น) -----
+// แก้รายชื่อได้ที่ data/students.txt (บรรทัดละ 1 คน: รหัส หรือ รหัส ชื่อ) และ data/teachers.txt (บรรทัดละ 1 ท่าน)
+function readLines(file) {
+  try { return fs.readFileSync(path.join(__dirname, 'data', file), 'utf8').split(/\r?\n/).map((x) => x.trim()).filter(Boolean); }
+  catch { return []; }
+}
+const DEFAULT_TEACHERS = [...new Set(readLines('teachers.txt'))];
+const DEFAULT_STUDENTS = new Map();
+for (const line of readLines('students.txt')) {
+  const m = line.match(/(\d{6,12})\D*?([^\d].*)?$/);
+  if (m && !DEFAULT_STUDENTS.has(m[1])) DEFAULT_STUDENTS.set(m[1], String(m[2] || '').replace(/^[,;:\-\s]+/, '').trim());
+}
+console.log(`โหลดรายชื่อตั้งต้น: นิสิต ${DEFAULT_STUDENTS.size} คน · อาจารย์ ${DEFAULT_TEACHERS.length} ท่าน`);
 
 const app = express();
 const server = http.createServer(app);
@@ -70,12 +85,13 @@ function newRoom(code, adminKey) {
     ids: new Map(),            // ตัวระบุเครื่อง (คุกกี้/เครื่อง/ลายนิ้วมือ) -> voterId
     strict: true,              // กันโหวตซ้ำแบบเข้มงวด (ดูรุ่นเครื่อง + เครือข่าย) ใช้ตอนไม่บังคับรหัส
     requireId: true,           // ต้องกรอกรหัสนิสิตก่อนโหวต
-    allow: new Map(),          // รหัสนิสิตที่มีสิทธิ์ -> ชื่อ (ว่าง = ใครก็ได้)
+    allow: new Map(DEFAULT_STUDENTS), // รหัสนิสิตที่มีสิทธิ์ -> ชื่อ (ว่าง = ใครก็ได้)
     idVotes: new Map(),        // รหัสนิสิต -> หมายเลขที่โหวต
     idTime: new Map(),         // รหัสนิสิต -> เวลาที่โหวต
-    teachers: [],              // รายชื่ออาจารย์
+    teachers: [...DEFAULT_TEACHERS], // รายชื่ออาจารย์
     tVotes: new Map(),         // ชื่ออาจารย์ -> หมายเลขที่โหวต
     tTime: new Map(),          // ชื่ออาจารย์ -> เวลาที่โหวต
+    fake: [],                  // คะแนนทดสอบ (สุ่ม) ต่อหมายเลข
     last: Date.now(),
   };
 }
@@ -86,6 +102,7 @@ function counts(r) {
     for (const i of r.idVotes.values()) if (i < c.length) c[i]++;
     for (const i of r.tVotes.values()) if (i < c.length) c[i]++;
   } else for (const i of r.votes.values()) if (i < c.length) c[i]++;
+  r.fake.forEach((v, i) => { if (i < c.length) c[i] += v; });
   return c;
 }
 
@@ -100,6 +117,7 @@ function stateOf(r, forHost) {
     endsAt: r.endsAt,
     serverNow: Date.now(),
     showResults: r.showResults,
+    fakeTotal: r.fake.reduce((a, b) => a + b, 0),
     strict: r.strict,
     requireId: r.requireId,
     allowCount: r.allow.size,
@@ -313,10 +331,29 @@ io.on('connection', (socket) => {
       r.remaining = Math.max(0, r.remaining + s);
     }
   }));
-  socket.on('resetVotes', admin((r) => { r.votes.clear(); r.idVotes.clear(); r.idTime.clear(); r.tVotes.clear(); r.tTime.clear(); io.to(r.code + ':voter').emit('myVote', null); }));
+  socket.on('resetVotes', admin((r) => { r.votes.clear(); r.idVotes.clear(); r.idTime.clear(); r.tVotes.clear(); r.tTime.clear(); r.fake = []; io.to(r.code + ':voter').emit('myVote', null); }));
   socket.on('resetAll', admin((r) => {
-    clearTimer(r); r.votes.clear(); r.idVotes.clear(); r.idTime.clear(); r.tVotes.clear(); r.tTime.clear(); r.status = 'idle'; r.remaining = r.duration; r.endsAt = 0; r.showResults = false;
+    clearTimer(r); r.votes.clear(); r.idVotes.clear(); r.idTime.clear(); r.tVotes.clear(); r.tTime.clear(); r.fake = []; r.status = 'idle'; r.remaining = r.duration; r.endsAt = 0; r.showResults = false;
     io.to(r.code + ':voter').emit('myVote', null);
+  }));
+  // ----- คะแนนทดสอบ -----
+  socket.on('fakeVotes', admin((r, n) => {
+    n = Math.max(1, Math.min(1000, Math.round(Number(n) || 30)));
+    const k = r.names.length;
+    const w = Array.from({ length: k }, () => Math.random() ** 2);   // ให้บางคนคะแนนนำ บางคนน้อย
+    const sum = w.reduce((a, b) => a + b, 0) || 1;
+    while (r.fake.length < k) r.fake.push(0);
+    for (let j = 0; j < n; j++) {
+      let x = Math.random() * sum, i = 0;
+      while (i < k - 1 && (x -= w[i]) > 0) i++;
+      r.fake[i]++;
+    }
+  }));
+  socket.on('clearFake', admin((r) => { r.fake = []; }));
+  socket.on('restoreLists', admin((r) => {
+    r.allow = new Map(DEFAULT_STUDENTS); r.teachers = [...DEFAULT_TEACHERS];
+    for (const k of [...r.idVotes.keys()]) if (r.allow.size && !r.allow.has(k)) r.idVotes.delete(k);
+    for (const k of [...r.tVotes.keys()]) if (!r.teachers.includes(k)) r.tVotes.delete(k);
   }));
   socket.on('showResults', admin((r, v) => { r.showResults = !!v; }));
 

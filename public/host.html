@@ -78,6 +78,7 @@
   .vrow .ok{color:#7df0c2}.vrow .wait{color:var(--mut)}
   .vrow .ex{font-size:11px;color:#ffd770;margin-left:6px}
   .vempty{padding:14px;color:var(--mut);text-align:center;font-size:14px}
+  .testbox{margin-top:18px;padding:12px 14px;border:1px dashed #ffd16688;border-radius:12px;background:#ffd1660d}
   .names{display:grid;grid-template-columns:repeat(2,1fr);gap:8px}
   .names div{display:flex;align-items:center;gap:6px}
   .names span{width:28px;color:var(--acc2);font-weight:700;text-align:right}
@@ -86,16 +87,33 @@
   .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
   .hidden{display:none!important}
   /* winner */
-  .win{position:fixed;inset:0;z-index:30;background:radial-gradient(circle at 50% 25%,#7a1022,#06140d 70%);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;text-align:center}
+  .win{position:fixed;inset:0;z-index:30;background:radial-gradient(circle at 50% 25%,#7a1022,#06140d 70%);display:flex;align-items:center;justify-content:center;text-align:center}
+  .winwrap{display:flex;gap:36px;align-items:center;justify-content:center;width:100%;height:100%;padding:56px 36px 28px}
+  .winleft{display:flex;flex-direction:column;align-items:center;gap:14px;flex:1;min-width:0}
+  .ranklist{width:min(460px,36vw);max-height:84vh;display:flex;flex-direction:column;background:rgba(6,23,16,.85);border:1px solid var(--line);border-radius:20px;padding:16px;text-align:left}
+  .ranklist h3{margin:0 0 10px;font-size:22px;color:var(--acc2)}
+  #rankList{overflow:auto;flex:1}
+  .rrow{display:grid;grid-template-columns:62px 50px 1fr auto;gap:10px;align-items:center;padding:9px 6px;border-bottom:1px solid #ffffff12}
+  .rrow:last-child{border-bottom:0}
+  .rrow .rk{font-weight:800;font-size:18px;color:var(--mut);text-align:center}
+  .rrow.top .rk{font-size:24px}
+  .rrow .no{font-size:24px;font-weight:800;color:var(--acc2);text-align:center}
+  .rrow .nm{font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .rrow .bar{height:6px;background:#163a2b;border-radius:4px;margin-top:5px;overflow:hidden}
+  .rrow .bar i{display:block;height:100%;background:repeating-linear-gradient(45deg,#d62839 0 8px,#ff6b78 8px 16px)}
+  .rrow .vv{font-weight:700;font-size:18px;text-align:right;white-space:nowrap}
+  .rrow .vv small{display:block;font-size:12px;color:var(--mut);font-weight:400}
+  .rbadge{display:inline-block;margin-left:8px;font-size:13px;font-weight:700;vertical-align:middle;background:#ffd16622;color:var(--acc2);border:1px solid #ffd16655;border-radius:999px;padding:1px 9px}
+  @media (max-width:1000px){.winwrap{flex-direction:column;overflow:auto}.ranklist{width:94vw;max-height:none}}
   .win h2{margin:0;font-size:clamp(28px,3vw,46px);color:var(--mut);font-weight:600}
   .podium{display:flex;align-items:flex-end;gap:18px}
-  .pod{background:var(--card);border:1px solid var(--line);border-radius:18px 18px 0 0;width:min(22vw,260px);padding:18px 10px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
+  .pod{background:var(--card);border:1px solid var(--line);border-radius:18px 18px 0 0;width:min(15vw,230px);padding:18px 10px;display:flex;flex-direction:column;align-items:center;justify-content:flex-end}
   .pod .medal{font-size:56px}
   .pod .n{font-size:clamp(40px,4.5vw,80px);font-weight:800;color:var(--acc2);line-height:1}
   .pod .nm{font-size:clamp(16px,1.6vw,26px);margin-top:6px}
   .pod .v{color:var(--mut);margin-top:6px;font-size:18px}
-  .pod.p1{height:52vh;border-color:var(--acc2);box-shadow:0 0 60px #ffd16655}
-  .pod.p2{height:40vh}.pod.p3{height:32vh}
+  .pod.p1{height:44vh;border-color:var(--acc2);box-shadow:0 0 60px #ffd16655}
+  .pod.p2{height:34vh}.pod.p3{height:27vh}
   .win .close{position:absolute;top:18px;right:18px}
   .confetti{position:fixed;top:-20px;width:10px;height:16px;z-index:31;animation:fall linear forwards;pointer-events:none}
   @keyframes fall{to{transform:translateY(110vh) rotate(720deg)}}
@@ -144,6 +162,7 @@
           <button id="btnMinus">−30 วิ</button>
           <button id="btnPlus">+30 วิ</button>
           <button id="btnShow">👁 แสดงคะแนน</button>
+          <button id="btnRank">🏆 ดูอันดับ</button>
           <button id="btnReset">🔄 เริ่มใหม่ทั้งหมด</button>
         </div>
 
@@ -182,6 +201,7 @@
       <label>👩‍🏫 รายชื่ออาจารย์ <span id="teachN" style="color:var(--acc2)"></span></label>
       <textarea id="fTeach" rows="4" placeholder="บรรทัดละ 1 ท่าน เช่น&#10;อ.ดร.สมชาย ใจดี&#10;ผศ.สมหญิง รักเรียน"></textarea>
       <div class="note" style="text-align:left">อาจารย์จะกดปุ่ม "อาจารย์" แล้วเลือกชื่อตัวเองเพื่อโหวต ท่านละ 1 ครั้ง · ถ้าเว้นว่าง หน้ามือถือจะไม่มีปุ่มอาจารย์</div>
+      <button id="btnRestore" style="margin-top:10px">↺ ใช้รายชื่อที่บันทึกไว้ในระบบ (นิสิต + อาจารย์)</button>
     </div>
     <div id="strictBox">
     <label class="chk"><input id="fStrict" type="checkbox">
@@ -195,6 +215,15 @@
       <button data-t="600">10 นาที</button><button data-t="900">15 นาที</button><button data-t="0">ไม่จับเวลา</button>
     </div>
     <div class="note" style="text-align:left;margin-top:6px">* ถ้ากำลังโหวตอยู่ เวลาจะเริ่มนับใหม่ตามที่ตั้ง</div>
+    <div class="testbox">
+      <b>🧪 ทดสอบระบบ</b> <span class="note">สุ่มคะแนนปลอมเพื่อลองดูหน้าอันดับ (ไม่ปนกับคะแนนจริง ล้างทิ้งได้)</span>
+      <div class="row2" style="margin-top:8px;flex-wrap:wrap">
+        <input id="fakeN" type="number" min="1" max="1000" value="30"> <span>เสียง</span>
+        <button class="pri" id="btnFake">🎲 สุ่มคะแนนทดสอบ</button>
+        <button id="btnClearFake">🧹 ล้างคะแนนทดสอบ</button>
+        <span id="fakeInfo" class="note"></span>
+      </div>
+    </div>
     <div class="actions"><button id="mCancel">ยกเลิก</button><button class="pri" id="mSave">บันทึก</button></div>
     </div>
     <div id="tabList" class="hidden">
@@ -214,9 +243,14 @@
 <!-- winner -->
 <div class="win hidden" id="win">
   <button class="close" id="winClose">✕ ปิด</button>
-  <div style="font-size:60px">🎄🏆🎄</div><h2 id="winTitle">ผลการโหวต</h2>
-  <div class="podium" id="podium"></div>
-  <div style="color:var(--mut)" id="winTotal"></div>
+  <div class="winwrap">
+    <div class="winleft">
+      <div style="font-size:54px">🎄🏆🎄</div><h2 id="winTitle">ผลการโหวต</h2>
+      <div class="podium" id="podium"></div>
+      <div style="color:var(--mut)" id="winTotal"></div>
+    </div>
+    <div class="ranklist"><h3>📊 อันดับทั้งหมด</h3><div id="rankList"></div></div>
+  </div>
 </div>
 
 <script src="/socket.io/socket.io.js"></script>
@@ -282,8 +316,10 @@ function render() {
   $('#btnShow').textContent = S.showResults ? '🙈 ซ่อนคะแนน' : '👁 แสดงคะแนน';
   tickClock();
   if (!$('#modal').classList.contains('hidden') && tab === 'list') renderList();
+  if (openRankNext) { openRankNext = false; forceWin = true; winDismissed = false; }
 
   const show = S.showResults && S.counts;
+  const rk = show ? ranksOf(S.counts) : [];
   const max = show ? Math.max(1, ...S.counts) : 1;
   const top = show ? Math.max(...S.counts) : 0;
   $('#grid').innerHTML = S.names.map((n, i) => {
@@ -291,21 +327,26 @@ function render() {
     const pct = S.totalVotes ? Math.round(c / S.totalVotes * 100) : 0;
     const lead = show && top > 0 && c === top;
     const showName = n !== `คนที่ ${i + 1}`;
-    return `<div class="cand candy ${lead ? 'lead' : ''}"><div class="num">${i + 1}</div>
+    return `<div class="cand candy ${lead ? 'lead' : ''}"><div class="num">${i + 1}${show && S.totalVotes ? `<span class="rbadge">อันดับ ${rk[i]}</span>` : ''}</div>
       <div class="nm">${showName ? esc(n) : 'คนที่ ' + (i + 1)}</div>
       ${show ? `<div class="cnt">${c}<small>เสียง · ${pct}%</small></div><div class="bar"><i style="width:${c / max * 100}%"></i></div>`
              : `<div class="cnt" style="color:var(--mut)">?</div>`}</div>`;
   }).join('');
 
   // winner screen
-  const wantWin = S.status === 'closed' && S.showResults && S.totalVotes > 0 && !winDismissed;
+  const wantWin = forceWin || (S.status === 'closed' && S.showResults && S.totalVotes > 0 && !winDismissed);
   if (wantWin && $('#win').classList.contains('hidden')) { $('#win').classList.remove('hidden'); showWinner(); confetti(); }
   if (!wantWin) $('#win').classList.add('hidden');
   else showWinner();
 }
 
+// จัดอันดับ: คะแนนเท่ากันได้อันดับเดียวกัน (เช่น 1, 2, 2, 4)
+function ranksOf(c) { return c.map((v) => 1 + c.filter((x) => x > v).length); }
+let forceWin = false;
+$('#btnRank').onclick = () => { forceWin = true; winDismissed = false; $('#win').classList.remove('hidden'); showWinner(); };
+
 function showWinner() {
-  const ranked = S.names.map((n, i) => ({ i, n, c: S.counts[i] })).sort((a, b) => b.c - a.c);
+  const ranked = S.names.map((n, i) => ({ i, n, c: S.counts[i] })).sort((a, b) => (b.c - a.c) || (a.i - b.i));
   // จัดอันดับแบบมีคะแนนเท่ากัน
   let rank = 0, prev = null;
   ranked.forEach((r, k) => { if (r.c !== prev) { rank = k + 1; prev = r.c; } r.rank = rank; });
@@ -315,9 +356,19 @@ function showWinner() {
   $('#winTitle').textContent = 'ผล' + S.title.replace(/^โหวต/, '');
   $('#podium').innerHTML = order.map((r) => `<div class="pod p${Math.min(r.rank, 3)}"><div class="medal">${medal[r.rank] || ''}</div>
      <div class="n">${r.i + 1}</div><div class="nm">${esc(r.n)}</div><div class="v">${r.c} เสียง</div></div>`).join('');
-  $('#winTotal').textContent = `ผู้โหวตทั้งหมด ${S.totalVotes} คน` + (ranked.filter((r) => r.rank === 1).length > 1 ? ' · มีคะแนนเท่ากัน!' : '');
+  $('#winTotal').textContent = `ผู้โหวตทั้งหมด ${S.totalVotes} คน` + (ranked.filter((r) => r.rank === 1).length > 1 ? ' · มีคะแนนเท่ากัน!' : '')
+    + (S.status !== 'closed' ? ' · ยังไม่ปิดโหวต คะแนนอาจเปลี่ยน' : '') + (S.fakeTotal ? ` · 🧪 มีคะแนนทดสอบ ${S.fakeTotal} เสียง` : '');
+  const max = Math.max(1, ...S.counts);
+  $('#rankList').innerHTML = ranked.map((r) => {
+    const pct = S.totalVotes ? Math.round(r.c / S.totalVotes * 100) : 0;
+    const showName = r.n !== `คนที่ ${r.i + 1}`;
+    return `<div class="rrow ${r.rank <= 3 && r.c > 0 ? 'top' : ''}"><div class="rk">${r.c > 0 && medal[r.rank] ? medal[r.rank] : 'ที่ ' + r.rank}</div>
+      <div class="no">${r.i + 1}</div>
+      <div style="min-width:0"><div class="nm">${showName ? esc(r.n) : 'คนที่ ' + (r.i + 1)}</div><div class="bar"><i style="width:${r.c / max * 100}%"></i></div></div>
+      <div class="vv">${r.c} เสียง<small>${pct}%</small></div></div>`;
+  }).join('');
 }
-$('#winClose').onclick = () => { winDismissed = true; $('#win').classList.add('hidden'); };
+$('#winClose').onclick = () => { winDismissed = true; forceWin = false; $('#win').classList.add('hidden'); };
 
 function confetti() {
   const colors = ['#d62839', '#ffd166', '#3ddc84', '#ffffff', '#1f8a4c'];
@@ -369,6 +420,7 @@ function buildNames(n, keep) {
 function setCount(n) { n = Math.max(1, Math.min(50, Number(n) || 1)); $('#fCount').value = n; buildNames(n); }
 $('#btnSetup').onclick = () => {
   $('#fTitle').value = S.title;
+  $('#fakeInfo').textContent = S.fakeTotal ? `ตอนนี้มีคะแนนทดสอบ ${S.fakeTotal} เสียง` : '';
   $('#fStrict').checked = S.strict !== false;
   $('#fReq').checked = !!S.requireId;
   $('#fAllow').value = (S.allowList || []).join('\n');
@@ -391,6 +443,24 @@ $('#mSave').onclick = () => {
   if (dur !== S.duration) p.duration = dur;
   socket.emit('setup', p);
   $('#modal').classList.add('hidden');
+};
+
+$('#btnRestore').onclick = () => {
+  if (!confirm('โหลดรายชื่อนิสิตและอาจารย์ที่บันทึกไว้ในระบบกลับมาแทนรายชื่อในช่องนี้ใช่ไหม?')) return;
+  socket.emit('restoreLists');
+  setTimeout(() => { $('#fAllow').value = (S.allowList || []).join('\n'); $('#fTeach').value = (S.teachers || []).join('\n'); countAllow(); countTeach(); }, 400);
+};
+// ----- คะแนนทดสอบ -----
+let openRankNext = false;
+$('#btnFake').onclick = () => {
+  if (S.names.length < 1) return;
+  socket.emit('fakeVotes', Number($('#fakeN').value) || 30);
+  openRankNext = true; $('#modal').classList.add('hidden');
+};
+$('#btnClearFake').onclick = () => {
+  if (!S.fakeTotal) { $('#fakeInfo').textContent = 'ไม่มีคะแนนทดสอบ'; return; }
+  socket.emit('clearFake'); $('#fakeInfo').textContent = 'ล้างคะแนนทดสอบแล้ว ✓';
+  forceWin = false; $('#win').classList.add('hidden');
 };
 
 // ----- รายชื่อผู้โหวต (เฉพาะแอดมิน) -----
